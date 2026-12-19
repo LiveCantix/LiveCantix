@@ -82,7 +82,7 @@
     <input type="text" id="handle" placeholder="Ex.: jeffersonanjos01" autocomplete="username">
     <label>Chave Pix para gorjeta (opcional)</label>
     <input type="text" id="pixKey" placeholder="Prefira chave aleatória, não CPF">
-    <p class="status">Se você cantar, quem assistir pode tocar no seu círculo/nome no ranking para ver sua chave e mandar um agrado direto para você. Gorjeta voluntária; o LiveCantix não fica com nada nesta fase.</p>
+    <p class="status">Quando você estiver no palco cantando, quem assistir pode tocar no seu círculo/nome no ranking para ver sua chave e mandar um agrado direto para você. Gorjeta voluntária; o LiveCantix não fica com nada nesta fase.</p>
     <p class="status"><b>Todo mundo entra normal na mesma sala do LiveCantix.</b> Não precisa escolher se é público ou cantor. Quem quiser cantar entra na fila dentro da sala.</p>
     <button class="primary" id="join">Entrar na sala LiveCantix</button>
     <p class="status">Teste gratuito. A câmera e o microfone só ligam se o cantor tocar no botão e aceitar a permissão do celular. Seu nome, seu @ e quem você segue ficam guardados neste celular. Não coloque senha, CPF ou dados bancários no chat.</p>
@@ -440,12 +440,13 @@ function renderMembers() {
     (m.online ? '<span class="online-dot"></span>' : '') + '</div>' +
     '<div class="member-info"><b>' + esc(m.name) + (m.handle === myHandle ? ' (você)' : '') + '</b>' +
     '<span>@' + esc(m.handle) + ' • ' + (m.online ? (m.role === "singer" ? '🎤 cantando agora' : '🟢 online agora') : '⚪ offline') + '</span>' +
-    '<span>' + m.followerCount + (m.followerCount === 1 ? ' seguidor' : ' seguidores') + ' na sala • ' + m.points + ' pts no ranking' + (m.pix ? ' • 💚 toque para gorjeta Pix' : '') + '</span></div></div>'
+    '<span>' + m.followerCount + (m.followerCount === 1 ? ' seguidor' : ' seguidores') + ' na sala • ' + m.points + ' pts no ranking' + (m.pix && m.online && m.role === 'singer' ? ' • 💚 toque para gorjeta Pix' : '') + '</span></div></div>'
   ).join("") : '<p class="status">Ainda ninguém apareceu por aqui.</p>';
   document.querySelectorAll("[data-pix-member]").forEach(el => {
     el.onclick = () => {
       const m = memberRowsCache[Number(el.dataset.pixMember)];
-      if (m) showPix(m.name, m.handle, m.pix || "");
+      if (m && m.online && m.role === "singer") showPix(m.name, m.handle, m.pix || "");
+      else if (m) alert("A gorjeta Pix só abre para quem está no palco cantando agora.");
     };
   });
 }
