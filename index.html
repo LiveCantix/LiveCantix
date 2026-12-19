@@ -56,19 +56,8 @@
     <input type="text" id="name" placeholder="Ex.: Jefferson Anjos" autocomplete="name">
     <label>Seu @ no LiveCantix</label>
     <input type="text" id="handle" placeholder="Ex.: jeffersonanjos01" autocomplete="username">
-    <p class="status"><b>Todo mundo entra na mesma sala do LiveCantix.</b> Não precisa escolher nome de sala.</p>
-    <label>Como você vai entrar?</label>
-    <div class="roles">
-      <label class="role">
-        <input type="radio" name="role" value="viewer" checked>
-        <span><b>👀 Sou público</b><span>Quero assistir, conversar no chat e mandar presentes gratuitos.</span></span>
-      </label>
-      <label class="role">
-        <input type="radio" name="role" value="singer">
-        <span><b>🎤 Sou o cantor</b><span>Quero ligar minha câmera e meu microfone nesta sala.</span></span>
-      </label>
-    </div>
-    <button class="primary" id="join">Entrar na sala</button>
+    <p class="status"><b>Todo mundo entra normal na mesma sala do LiveCantix.</b> Não precisa escolher se é público ou cantor. Quem quiser cantar entra na fila dentro da sala.</p>
+    <button class="primary" id="join">Entrar na sala LiveCantix</button>
     <p class="status">Teste gratuito. A câmera e o microfone só ligam se o cantor tocar no botão e aceitar a permissão do celular. Seu nome, seu @ e quem você segue ficam guardados neste celular. Não coloque senha, CPF ou dados bancários no chat.</p>
   </section>
 
@@ -85,8 +74,10 @@
     </div>
     <button class="secondary" id="leaveStage" hidden>Sair do palco e virar público</button>
     <button class="primary" id="watchButton" hidden>▶ Assistir ao cantor</button>
-    <button class="secondary" id="requestStage" hidden>🎤 Pedir para cantar nesta sala</button>
-    <div id="stageRequests"></div>
+    <button class="secondary" id="requestStage" hidden>🎤 Entrar na fila para cantar</button>
+    <h3>Fila para cantar</h3>
+    <div id="queue"></div>
+    <button class="primary" id="callNext" hidden>Chamar o próximo da fila</button>
 
     <div id="externalBox"></div>
     <label>Link da live do TikTok ou YouTube (opcional)</label>
@@ -127,6 +118,7 @@ try { following = JSON.parse(localStorage.getItem("livecantix-following") || "{}
 let localStream = null, viewerPc = null, hostId = "";
 let wantCamera = false, wantMic = false;
 const stageRequests = new Map();
+const singingQueue = new Map();
 const myId = "u" + Math.random().toString(16).slice(2) + Date.now().toString(16);
 const peers = new Map();
 const waitingViewers = new Set();
@@ -190,6 +182,7 @@ function renderPeople() {
   $("following").innerHTML = followed.length
     ? followed.map(([handle, person]) => personRow({ name: person.name, handle, role: person.role }, false)).join("")
     : '<p class="status">Você ainda não segue ninguém. Quando alguém entrar na sala, toque em Seguir.</p>';
+  renderQueue();
   document.querySelectorAll("[data-follow]").forEach(button => {
     button.onclick = () => {
       const handle = button.dataset.follow;
@@ -204,6 +197,34 @@ function renderPeople() {
       renderPeople();
     };
   });
+}
+function sortedQueue() {
+  return Array.from(singingQueue.entries()).sort((a, b) => a[1].at - b[1].at);
+}
+function hasSingerInRoom() {
+  return isSinger || Array.from(participants.values()).some(person => person.role === "singer");
+}
+function renderQueue() {
+  const list = sortedQueue();
+  $("queue").innerHTML = list.length
+    ? list.map(([id, person], index) => '<div class="person"><div><b>' + (index + 1) + '. ' + esc(person.name) + (id === myId ? ' (você)' : '') + '</b><span>@' + esc(person.handle) + ' esperando para cantar</span></div></div>').join("")
+    : '<p class="status">Ninguém na fila agora. Toque em Entrar na fila para cantar.</p>';
+  $("callNext").hidden = !(isSinger && list.length);
+  if (!isSinger) {
+    $("requestStage").textContent = singingQueue.has(myId)
+      ? "Sair da fila para cantar"
+      : (hasSingerInRoom() ? "🎤 Entrar na fila para cantar" : "🎤 Entrar no palco para cantar");
+  }
+}
+function checkQueuePromotion() {
+  if (isSinger || hasSingerInRoom()) return;
+  const list = sortedQueue();
+  if (list.length && list[0][0] === myId) {
+    singingQueue.delete(myId);
+    publish({ type: "queue-leave" });
+    becomeSinger();
+    add("🎉 Chegou sua vez na fila. Agora você está no palco!");
+  }
 }
 function announcePresence() {
   publish({ type: "presence", live: !!localStream });
@@ -319,10 +340,7 @@ function updateRoleUI() {
   $("leaveStage").hidden = !isSinger;
   $("watchButton").hidden = isSinger;
   $("requestStage").hidden = isSinger;
-  if (!isSinger) {
-    stageRequests.clear();
-    renderStageRequests();
-  }
+  renderQueue();
   updateMediaButtons();
 }
 async function refreshMedia() {
@@ -373,6 +391,8 @@ function stopMedia(announce = true) {
   renderPeople();
 }
 function becomeSinger() {
+  singingQueue.delete(myId);
+  publish({ type: "queue-leave" });
   isSinger = true;
   if (viewerPc) viewerPc.close();
   viewerPc = null;
@@ -383,6 +403,11 @@ function becomeSinger() {
   renderPeople();
 }
 function becomeViewer(message) {
+  const next = sortedQueue()[0];
+  if (next && next[0] !== myId) {
+    publish({ type: "stage-approved", to: next[0] });
+    singingQueue.delete(next[0]);
+  }
   wantCamera = false;
   wantMic = false;
   stopMedia(true);
@@ -432,7 +457,7 @@ $("join").onclick = () => {
   myName = $("name").value.trim() || "Convidado";
   myHandle = cleanHandle($("handle").value, myName);
   $("handle").value = myHandle;
-  isSinger = document.querySelector('input[name="role"]:checked').value === "singer";
+  isSinger = false;
   const room = "sala-unica";
   localStorage.setItem("livecantix-profile", JSON.stringify({ name: myName, handle: myHandle }));
   topic = "livecantix/teste/" + room;
@@ -441,9 +466,7 @@ $("join").onclick = () => {
   $("roomTitle").textContent = "Sala LiveCantix";
   updateRoleUI();
   renderPeople();
-  setStage(isSinger
-    ? "Você entrou como cantor. Ligue a câmera, o microfone ou os dois, um botão de cada vez."
-    : "Você entrou como público. Se o cantor já estiver ao vivo, toque em Assistir ao cantor.");
+  setStage("Você entrou na sala LiveCantix. Assista, converse, mande presentinhos ou entre na fila para cantar.");
 
   client = mqtt.connect("wss://test.mosquitto.org:8081/mqtt", {
     clientId: "livecantix-" + myId,
@@ -454,10 +477,11 @@ $("join").onclick = () => {
     $("status").textContent = "Conectado. Todo mundo que abrir o LiveCantix entra nesta mesma sala.";
     announcePresence();
     publish({ type: "presence-request" });
+    publish({ type: "queue-request" });
     if (!joinedOnce) {
       publish({ type: "join" });
       joinedOnce = true;
-      setInterval(() => { announcePresence(); renderPeople(); requestViewerConnection(); }, 3000);
+      setInterval(() => { announcePresence(); renderPeople(); requestViewerConnection(); checkQueuePromotion(); }, 3000);
     }
     if (isSinger && localStream) publish({ type: "host-ready" });
     if (!isSinger) publish({ type: "viewer-ready" });
@@ -490,12 +514,36 @@ $("join").onclick = () => {
         add("📡 <b>" + esc(m.name) + "</b> colocou a live na sala.");
         showExternalVideo(m.url);
       }
-      if (m.type === "stage-request" && isSinger) {
+      if (m.type === "queue-join") {
+        singingQueue.set(m.from, { name: m.name || "Convidado", handle: cleanHandle(m.handle, m.name), at: m.at || Date.now() });
+        renderQueue();
+      }
+      if (m.type === "queue-leave") {
+        singingQueue.delete(m.from);
+        renderQueue();
+      }
+      if (m.type === "queue-request" && singingQueue.size) {
+        publish({ type: "queue-state", queue: sortedQueue().map(([id, person]) => ({ id, name: person.name, handle: person.handle, at: person.at })) });
+      }
+      if (m.type === "queue-state" && Array.isArray(m.queue)) {
+        for (const person of m.queue) {
+          if (person && person.id && !singingQueue.has(person.id)) {
+            singingQueue.set(person.id, { name: person.name || "Convidado", handle: cleanHandle(person.handle, person.name), at: person.at || Date.now() });
+          }
+        }
+        renderQueue();
+      }
+      if (m.type === "stage-request") {
+        singingQueue.set(m.from, { name: m.name || "Convidado", handle: cleanHandle(m.handle, m.name), at: Date.now() });
+        renderQueue();
+      }
+      if (false && m.type === "stage-request" && isSinger) {
         stageRequests.set(m.from, { name: m.name || "Convidado", handle: cleanHandle(m.handle, m.name) });
         renderStageRequests();
         add("🎤 <b>" + esc(m.name || "Convidado") + "</b> pediu para cantar. Aceite em Pedidos para cantar para passar o palco.");
       }
       if (m.type === "stage-approved" && !isSinger && m.to === myId) {
+        singingQueue.delete(myId);
         becomeSinger();
         add("🎉 O cantor aceitou. Agora é sua vez no palco!");
       }
@@ -546,9 +594,28 @@ $("toggleCamera").onclick = () => { wantCamera = !wantCamera; refreshMedia(); };
 $("toggleMic").onclick = () => { wantMic = !wantMic; refreshMedia(); };
 $("leaveStage").onclick = () => becomeViewer();
 $("requestStage").onclick = () => {
-  publish({ type: "stage-request" });
-  setStage("Pedido enviado. Se o cantor aceitar, você entra no palco sem sair da sala.");
-  add("🎤 Você pediu para cantar nesta sala.", "msg sys");
+  if (singingQueue.has(myId)) {
+    singingQueue.delete(myId);
+    publish({ type: "queue-leave" });
+    renderQueue();
+    setStage("Você saiu da fila para cantar.");
+    return;
+  }
+  if (!hasSingerInRoom()) {
+    becomeSinger();
+    add("🎤 Você entrou no palco. Ligue a câmera, o microfone ou os dois.");
+    return;
+  }
+  const at = Date.now();
+  singingQueue.set(myId, { name: myName, handle: myHandle, at });
+  publish({ type: "queue-join", at });
+  renderQueue();
+  setStage("Você entrou na fila para cantar. Quando chegar sua vez, você entra no palco sem sair da sala.");
+  add("🎤 Você entrou na fila para cantar.", "msg sys");
+};
+$("callNext").onclick = () => {
+  const next = sortedQueue()[0];
+  becomeViewer(next ? "Você chamou " + next[1].name + " para o palco e voltou para a sala." : "Você saiu do palco.");
 };
 $("watchButton").onclick = () => {
   setStage("Procurando o cantor nesta sala...");
