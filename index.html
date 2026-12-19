@@ -28,6 +28,8 @@
   #giftBurst{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;pointer-events:none;z-index:50;text-align:center}
   #giftBurst .big{font-size:150px;animation:giftPop 1.6s ease both;filter:drop-shadow(0 10px 24px #0008)}
   #giftBurst .who{background:#120722dd;border:1px solid #ffffff35;border-radius:999px;padding:10px 18px;font-weight:800;animation:giftPop 1.6s ease both}
+  .confetti{position:absolute;top:-40px;font-size:34px;animation:confettiFall 3.4s ease-in both}
+  @keyframes confettiFall{0%{transform:translateY(0) rotate(0);opacity:1}100%{transform:translateY(110vh) rotate(720deg);opacity:.9}}
   @keyframes giftPop{0%{transform:scale(.4) translateY(30px) rotate(-8deg);opacity:0}20%{transform:scale(1.25) translateY(0) rotate(6deg);opacity:1}35%{transform:scale(1.05) rotate(-5deg)}50%{transform:scale(1.2) rotate(5deg)}65%{transform:scale(1.05) rotate(-3deg)}80%{transform:scale(1.12);opacity:1}100%{transform:scale(1.05) translateY(-35px);opacity:0}}
   #stageVideo{width:100%;aspect-ratio:9/12;max-height:72vh;object-fit:cover;background:#000;border-radius:16px;display:block}
   #chat{height:300px;overflow:auto;background:#120722;border-radius:14px;padding:12px}
@@ -172,8 +174,8 @@ function playGiftSound(gift) {
     if (giftAudio.state === "suspended") giftAudio.resume();
     const now = giftAudio.currentTime;
     if (gift.includes("Palmas")) {
-      for (let i = 0; i < 55; i++) {
-        const start = now + Math.random() * 2.1;
+      for (let i = 0; i < 95; i++) {
+        const start = now + Math.random() * 3.3;
         const buffer = giftAudio.createBuffer(1, giftAudio.sampleRate * 0.09, giftAudio.sampleRate);
         const data = buffer.getChannelData(0);
         for (let j = 0; j < data.length; j++) data[j] = (Math.random() * 2 - 1) * (1 - j / data.length);
@@ -190,7 +192,7 @@ function playGiftSound(gift) {
         source.start(start);
       }
       // Gritaria de torcida junto com as palmas
-      const cheerBuffer = giftAudio.createBuffer(1, giftAudio.sampleRate * 2.2, giftAudio.sampleRate);
+      const cheerBuffer = giftAudio.createBuffer(1, giftAudio.sampleRate * 3.6, giftAudio.sampleRate);
       const cheerData = cheerBuffer.getChannelData(0);
       for (let j = 0; j < cheerData.length; j++) cheerData[j] = Math.random() * 2 - 1;
       const cheer = giftAudio.createBufferSource();
@@ -203,11 +205,11 @@ function playGiftSound(gift) {
       const cheerGain = giftAudio.createGain();
       cheerGain.gain.setValueAtTime(0.001, now);
       cheerGain.gain.exponentialRampToValueAtTime(0.16, now + 0.35);
-      cheerGain.gain.setValueAtTime(0.16, now + 1.5);
-      cheerGain.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+      cheerGain.gain.setValueAtTime(0.2, now + 2.6);
+      cheerGain.gain.exponentialRampToValueAtTime(0.001, now + 3.6);
       cheer.connect(cheerFilter).connect(cheerGain).connect(giftAudio.destination);
       cheer.start(now);
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 24; i++) {
         const start = now + Math.random() * 0.7;
         const voice = giftAudio.createOscillator();
         voice.type = "sawtooth";
@@ -227,6 +229,20 @@ function playGiftSound(gift) {
         voice.start(start);
         voice.stop(start + 1.3);
       }
+      for (let i = 0; i < 7; i++) {
+        const start = now + 0.25 + Math.random() * 2.4;
+        const whistle = giftAudio.createOscillator();
+        whistle.type = "sine";
+        whistle.frequency.setValueAtTime(2100 + Math.random() * 500, start);
+        whistle.frequency.exponentialRampToValueAtTime(2600 + Math.random() * 500, start + 0.35);
+        const whistleGain = giftAudio.createGain();
+        whistleGain.gain.setValueAtTime(0.001, start);
+        whistleGain.gain.exponentialRampToValueAtTime(0.025, start + 0.06);
+        whistleGain.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+        whistle.connect(whistleGain).connect(giftAudio.destination);
+        whistle.start(start);
+        whistle.stop(start + 0.5);
+      }
     } else {
       const osc = giftAudio.createOscillator();
       const gain = giftAudio.createGain();
@@ -242,7 +258,7 @@ function playGiftSound(gift) {
 }
 function showGift(name, gift) {
   playGiftSound(gift);
-  if (navigator.vibrate) navigator.vibrate(gift.includes("Palmas") ? [140, 50, 140, 50, 140, 50, 140, 50, 140, 50, 220] : 110);
+  if (navigator.vibrate) navigator.vibrate(gift.includes("Palmas") ? [160, 45, 160, 45, 160, 45, 160, 45, 160, 45, 160, 45, 260] : 110);
   giftTotal += 1;
   giftCounts[gift] = (giftCounts[gift] || 0) + 1;
   const summary = Object.entries(giftCounts).map(([item, count]) => item + " x" + count).join(" • ");
@@ -250,9 +266,22 @@ function showGift(name, gift) {
   $("giftBig").textContent = gift.split(" ")[0] || "🎁";
   $("giftWho").textContent = name + " enviou " + gift;
   const burst = $("giftBurst");
+  burst.querySelectorAll(".confetti").forEach(el => el.remove());
+  if (gift.includes("Palmas")) {
+    const pieces = ["🎉", "🎊", "⭐", "👏", "🎤", "💛", "💜"];
+    for (let i = 0; i < 42; i++) {
+      const el = document.createElement("div");
+      el.className = "confetti";
+      el.textContent = pieces[Math.floor(Math.random() * pieces.length)];
+      el.style.left = Math.random() * 100 + "vw";
+      el.style.animationDelay = Math.random() * 0.9 + "s";
+      el.style.fontSize = 24 + Math.random() * 28 + "px";
+      burst.appendChild(el);
+    }
+  }
   burst.style.display = "flex";
   clearTimeout(giftTimer);
-  giftTimer = setTimeout(() => { burst.style.display = "none"; }, 1650);
+  giftTimer = setTimeout(() => { burst.style.display = "none"; }, gift.includes("Palmas") ? 3600 : 1650);
   add("🎁 <b>" + esc(name) + "</b> enviou " + esc(gift));
 }
 function saveFollowing() {
