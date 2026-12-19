@@ -31,6 +31,7 @@
   iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:14px;background:#000}
   .status{font-size:13px;opacity:.88;line-height:1.45}
   .badge{display:inline-block;background:#ff0033;border-radius:999px;padding:3px 10px;font-weight:800;font-size:12px}
+  .audience-badge{display:inline-block;background:#ffffff18;border:1px solid #ffffff30;border-radius:999px;padding:3px 10px;font-weight:800;font-size:12px;margin-left:6px}
   .person{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#ffffff10;border:1px solid #ffffff20;border-radius:14px;padding:10px 12px;margin:8px 0}
   .person b{display:block}.person span{display:block;font-size:13px;opacity:.82}
   .follow{background:#ff4d7e;color:#fff;padding:9px 13px;white-space:nowrap}
@@ -55,8 +56,7 @@
     <input type="text" id="name" placeholder="Ex.: Jefferson Anjos" autocomplete="name">
     <label>Seu @ no LiveCantix</label>
     <input type="text" id="handle" placeholder="Ex.: jeffersonanjos01" autocomplete="username">
-    <label>Sala</label>
-    <input type="text" id="room" value="jeffersonanjos01">
+    <p class="status"><b>Todo mundo entra na mesma sala do LiveCantix.</b> Não precisa escolher nome de sala.</p>
     <label>Como você vai entrar?</label>
     <div class="roles">
       <label class="role">
@@ -73,7 +73,7 @@
   </section>
 
   <section class="card" id="roomCard" hidden>
-    <span class="badge">AO VIVO</span>
+    <span class="badge">AO VIVO</span><span class="audience-badge" id="audienceCount">👁 0 assistindo</span>
     <h2 id="roomTitle">Sala</h2>
     <p class="status" id="status">Conectando...</p>
 
@@ -130,9 +130,16 @@ const stageRequests = new Map();
 const myId = "u" + Math.random().toString(16).slice(2) + Date.now().toString(16);
 const peers = new Map();
 const waitingViewers = new Set();
+const pendingIceByPeer = new Map();
 let joinedOnce = false;
+let connectedToHost = false;
+let lastViewerReadyAt = 0;
 const $ = id => document.getElementById(id);
-const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
+const rtcConfig = { iceServers: [
+  { urls: "stun:stun.l.google.com:19302" },
+  { urls: "stun:stun1.l.google.com:19302" },
+  { urls: "stun:stun2.l.google.com:19302" }
+] };
 
 function add(html, cls = "msg") {
   const d = document.createElement("div");
@@ -171,9 +178,12 @@ function personRow(person, isMe) {
 function renderPeople() {
   const now = Date.now();
   for (const [id, person] of Array.from(participants.entries())) {
-    if (now - person.seenAt > 16000) participants.delete(id);
+    if (now - person.seenAt > 10000) participants.delete(id);
   }
   const others = Array.from(participants.values()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const audience = others.filter(person => person.role !== "singer").length + (isSinger ? 0 : 1);
+  const total = others.length + 1;
+  $("audienceCount").textContent = "👁 " + audience + (audience === 1 ? " assistindo" : " assistindo") + " • " + total + (total === 1 ? " pessoa na sala" : " pessoas na sala");
   $("people").innerHTML = personRow({ name: myName, handle: myHandle, role: isSinger ? "singer" : "viewer", live: !!localStream }, true)
     + (others.length ? others.map(person => personRow(person, false)).join("") : '<p class="status">Ainda não apareceu outra pessoa nesta sala.</p>');
   const followed = Object.entries(following).sort((a, b) => String(a[1].name).localeCompare(String(b[1].name)));
@@ -197,6 +207,13 @@ function renderPeople() {
 }
 function announcePresence() {
   publish({ type: "presence", live: !!localStream });
+}
+function requestViewerConnection(force = false) {
+  if (isSinger || connectedToHost) return;
+  const now = Date.now();
+  if (!force && now - lastViewerReadyAt < 5000) return;
+  lastViewerReadyAt = now;
+  publish({ type: "viewer-ready" });
 }
 
 function showExternalVideo(url) {
@@ -275,12 +292,18 @@ async function handleOffer(m) {
     if (event.candidate) publish({ type: "ice", to: hostId, candidate: event.candidate });
   };
   pc.onconnectionstatechange = () => {
-    if (pc.connectionState === "failed") {
-      setStage("A conexão do vídeo falhou nesta rede. Toque em Assistir ao cantor para tentar de novo.");
-      $("watchButton").hidden = false;
+    if (pc.connectionState === "connected") connectedToHost = true;
+    if (["failed", "closed", "disconnected"].includes(pc.connectionState)) {
+      connectedToHost = false;
+      if (pc.connectionState === "failed") {
+        setStage("A conexão do vídeo falhou nesta rede. Toque em Assistir ao cantor para tentar de novo.");
+        $("watchButton").hidden = false;
+      }
     }
   };
   await pc.setRemoteDescription(m.sdp);
+  pc._pendingIce = (pc._pendingIce || []).concat(pendingIceByPeer.get(hostId) || []);
+  pendingIceByPeer.delete(hostId);
   await flushIce(pc);
   const answer = await pc.createAnswer();
   await pc.setLocalDescription(answer);
@@ -403,7 +426,6 @@ try {
   const savedProfile = JSON.parse(localStorage.getItem("livecantix-profile") || "{}");
   if (savedProfile.name) $("name").value = savedProfile.name;
   if (savedProfile.handle) $("handle").value = savedProfile.handle;
-  if (savedProfile.room) $("room").value = savedProfile.room;
 } catch (e) {}
 
 $("join").onclick = () => {
@@ -411,12 +433,12 @@ $("join").onclick = () => {
   myHandle = cleanHandle($("handle").value, myName);
   $("handle").value = myHandle;
   isSinger = document.querySelector('input[name="role"]:checked').value === "singer";
-  const room = ($("room").value.trim() || "geral").toLowerCase().replace(/[^a-z0-9_-]/g, "");
-  localStorage.setItem("livecantix-profile", JSON.stringify({ name: myName, handle: myHandle, room }));
+  const room = "sala-unica";
+  localStorage.setItem("livecantix-profile", JSON.stringify({ name: myName, handle: myHandle }));
   topic = "livecantix/teste/" + room;
   $("joinCard").hidden = true;
   $("roomCard").hidden = false;
-  $("roomTitle").textContent = "Sala de " + room;
+  $("roomTitle").textContent = "Sala LiveCantix";
   updateRoleUI();
   renderPeople();
   setStage(isSinger
@@ -429,13 +451,13 @@ $("join").onclick = () => {
   });
   client.on("connect", () => {
     client.subscribe(topic);
-    $("status").textContent = "Conectado. Quem entrar nesta mesma sala conversa com você.";
+    $("status").textContent = "Conectado. Todo mundo que abrir o LiveCantix entra nesta mesma sala.";
     announcePresence();
     publish({ type: "presence-request" });
     if (!joinedOnce) {
       publish({ type: "join" });
       joinedOnce = true;
-      setInterval(() => { announcePresence(); renderPeople(); }, 5000);
+      setInterval(() => { announcePresence(); renderPeople(); requestViewerConnection(); }, 3000);
     }
     if (isSinger && localStream) publish({ type: "host-ready" });
     if (!isSinger) publish({ type: "viewer-ready" });
@@ -454,6 +476,7 @@ $("join").onclick = () => {
           if (!wasHere) add("⭐ <b>" + esc(m.name || handle) + "</b> (@" + esc(handle) + "), que você segue, está nesta sala.");
         }
         renderPeople();
+        if (!isSinger && m.role === "singer" && m.live) requestViewerConnection();
       }
       if (m.type === "presence-request") announcePresence();
       if (m.type === "leave") {
@@ -481,12 +504,15 @@ $("join").onclick = () => {
       }
       if (m.type === "viewer-ready" && isSinger) {
         waitingViewers.add(m.from);
-        if (localStream) offerToViewer(m.from).catch(() => {});
+        const existing = peers.get(m.from);
+        if (localStream && !(existing && ["connected", "connecting"].includes(existing.connectionState))) {
+          offerToViewer(m.from).catch(() => {});
+        }
       }
       if (m.type === "host-ready" && !isSinger) {
         setStage("O cantor entrou no palco. Toque em Assistir ao cantor.");
         $("watchButton").hidden = false;
-        publish({ type: "viewer-ready" });
+        requestViewerConnection(true);
       }
       if (m.type === "host-stopped" && !isSinger) {
         $("stageVideo").srcObject = null;
@@ -503,6 +529,11 @@ $("join").onclick = () => {
       if (m.type === "ice" && m.to === myId) {
         const pc = isSinger ? peers.get(m.from) : viewerPc;
         if (pc) rememberIce(pc, m.candidate);
+        else {
+          const list = pendingIceByPeer.get(m.from) || [];
+          list.push(m.candidate);
+          pendingIceByPeer.set(m.from, list);
+        }
       }
     } catch (e) {}
   });
@@ -521,7 +552,7 @@ $("requestStage").onclick = () => {
 };
 $("watchButton").onclick = () => {
   setStage("Procurando o cantor nesta sala...");
-  publish({ type: "viewer-ready" });
+  requestViewerConnection(true);
 };
 $("send").onclick = () => {
   const v = $("text").value.trim();
