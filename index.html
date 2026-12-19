@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiveCantix — A plataforma dos cantores</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#170b2e;color:#fff}
+  header{padding:22px 18px 10px;text-align:center;background:radial-gradient(600px 300px at 50% -50px,#7b2ff7,#170b2e)}
+  .logo{font-size:42px;font-weight:900;letter-spacing:-1px}.logo .live{color:#ff4d7e}.logo .cantix{color:#f5c542}
+  .slogan{opacity:.9;margin-top:4px}.icons{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:16px 0 6px}
+  .icon{background:#ffffff14;border:1px solid #ffffff2a;border-radius:14px;padding:10px 12px;font-size:13px}
+  main{max-width:760px;margin:0 auto;padding:14px}
+  .card{background:#221040;border:1px solid #ffffff22;border-radius:18px;padding:16px;margin:14px 0}
+  label{font-size:13px;opacity:.85} input{width:100%;padding:13px;border-radius:12px;border:1px solid #ffffff33;background:#170b2e;color:#fff;margin:6px 0 12px;font-size:16px}
+  button{border:0;border-radius:12px;padding:13px 16px;font-weight:800;font-size:15px;cursor:pointer}
+  .primary{background:linear-gradient(90deg,#ff4d7e,#f5c542);color:#24102e;width:100%}
+  .gift{background:#ffffff16;color:#fff;margin:4px}
+  #chat{height:300px;overflow:auto;background:#120722;border-radius:14px;padding:12px}
+  .msg{margin:8px 0;line-height:1.35}.msg b{color:#f5c542}.sys{opacity:.75;font-style:italic}
+  .row{display:flex;gap:8px}.row input{flex:1}.row button{background:#ff4d7e;color:#fff}
+  iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:14px;background:#000}
+  .status{font-size:13px;opacity:.85}.badge{display:inline-block;background:#ff0033;border-radius:999px;padding:3px 10px;font-weight:800;font-size:12px}
+  footer{text-align:center;opacity:.7;padding:24px;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><span class="live">Live</span>🎼<span class="cantix">Cantix</span></div>
+  <div class="slogan">Cante • Batalhe • Receba presentes</div>
+  <div class="icons">
+    <div class="icon">📡 Lives Musicais</div><div class="icon">🏆 Batalhas de Talentos</div>
+    <div class="icon">👥 Comunidade de Fãs</div><div class="icon">🎁 Presentes e Recompensas</div>
+  </div>
+</header>
+<main>
+  <section class="card" id="joinCard">
+    <h2>Entrar na sala</h2>
+    <label>Seu nome</label><input id="name" placeholder="Ex.: Jefferson Anjos">
+    <label>Sala</label><input id="room" value="jeffersonanjos01">
+    <button class="primary" id="join">Entrar na sala</button>
+    <p class="status">Teste gratuito. Não coloque senha, CPF ou dados bancários no chat.</p>
+  </section>
+  <section class="card" id="roomCard" hidden>
+    <span class="badge">AO VIVO</span>
+    <h2 id="roomTitle">Sala</h2>
+    <p class="status" id="status">Conectando...</p>
+    <div id="videoBox"></div>
+    <label>Link da live do TikTok ou YouTube</label>
+    <div class="row"><input id="liveLink" placeholder="Cole o link da live"><button id="sendLink">Mostrar</button></div>
+    <h3>Chat da sala</h3>
+    <div id="chat"></div>
+    <div>
+      <button class="gift" data-gift="🌹 Rosa">🌹 Rosa</button>
+      <button class="gift" data-gift="🎤 Microfone">🎤 Microfone</button>
+      <button class="gift" data-gift="🏆 Troféu">🏆 Troféu</button>
+      <button class="gift" data-gift="👏 Palmas">👏 Palmas</button>
+    </div>
+    <div class="row"><input id="text" placeholder="Escreva uma mensagem"><button id="send">Enviar</button></div>
+  </section>
+</main>
+<footer>LiveCantix — plataforma só para cantores e amantes da música. Em breve 🚀</footer>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+let client, topic, myName="";
+const $=id=>document.getElementById(id);
+function add(html, cls="msg"){const d=document.createElement("div");d.className=cls;d.innerHTML=html;$("chat").appendChild(d);$("chat").scrollTop=$("chat").scrollHeight;}
+function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function publish(obj){if(client&&client.connected)client.publish(topic,JSON.stringify(obj));}
+function showVideo(url){
+  let embed="";
+  try{
+    const u=new URL(url);
+    if(u.hostname.includes("youtube.com")){const id=u.searchParams.get("v"); if(id) embed="https://www.youtube.com/embed/"+id+"?autoplay=1";}
+    if(u.hostname.includes("youtu.be")){embed="https://www.youtube.com/embed/"+u.pathname.slice(1)+"?autoplay=1";}
+  }catch(e){}
+  $("videoBox").innerHTML = embed ? `<iframe src="${embed}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`
+    : `<p><a style="color:#f5c542" href="${esc(url)}" target="_blank" rel="noopener">▶ Assistir à live</a></p>`;
+}
+$("join").onclick=()=>{
+  myName=$("name").value.trim()||"Convidado";
+  const room=($("room").value.trim()||"geral").toLowerCase().replace(/[^a-z0-9_-]/g,"");
+  topic="livecantix/teste/"+room;
+  $("joinCard").hidden=true;$("roomCard").hidden=false;$("roomTitle").textContent="Sala de "+room;
+  client=mqtt.connect("wss://test.mosquitto.org:8081/mqtt",{clientId:"livecantix-"+Math.random().toString(16).slice(2)});
+  client.on("connect",()=>{client.subscribe(topic);$("status").textContent="Conectado. Quem entrar nesta mesma sala conversa com você.";publish({type:"join",name:myName});});
+  client.on("message",(t,p)=>{
+    try{const m=JSON.parse(p.toString());
+      if(m.type==="chat")add(`<b>${esc(m.name)}:</b> ${esc(m.text)}`);
+      if(m.type==="gift")add(`🎁 <b>${esc(m.name)}</b> enviou ${esc(m.gift)}`);
+      if(m.type==="join")add(`${esc(m.name)} entrou na sala.`,"msg sys");
+      if(m.type==="live"){add(`📡 <b>${esc(m.name)}</b> colocou a live na sala.`);showVideo(m.url);}
+    }catch(e){}
+  });
+  client.on("error",()=>{$("status").textContent="A conexão do chat falhou. Recarregue a página e tente de novo.";});
+};
+$("send").onclick=()=>{const v=$("text").value.trim();if(!v)return;publish({type:"chat",name:myName,text:v});$("text").value="";};
+$("text").addEventListener("keydown",e=>{if(e.key==="Enter")$("send").click();});
+document.querySelectorAll(".gift").forEach(b=>b.onclick=()=>publish({type:"gift",name:myName,gift:b.dataset.gift}));
+$("sendLink").onclick=()=>{const v=$("liveLink").value.trim();if(!v)return;publish({type:"live",name:myName,url:v});showVideo(v);};
+</script>
+</body>
+</html>
