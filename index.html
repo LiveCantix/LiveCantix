@@ -26,9 +26,9 @@
   .gift{background:#ffffff16;color:#fff;margin:4px;transition:transform .15s}
   .gift:active{transform:scale(1.12)}
   #giftBurst{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;pointer-events:none;z-index:50;text-align:center}
-  #giftBurst .big{font-size:110px;animation:giftPop 1.6s ease both;filter:drop-shadow(0 10px 24px #0008)}
+  #giftBurst .big{font-size:150px;animation:giftPop 1.6s ease both;filter:drop-shadow(0 10px 24px #0008)}
   #giftBurst .who{background:#120722dd;border:1px solid #ffffff35;border-radius:999px;padding:10px 18px;font-weight:800;animation:giftPop 1.6s ease both}
-  @keyframes giftPop{0%{transform:scale(.4) translateY(30px);opacity:0}25%{transform:scale(1.15) translateY(0);opacity:1}70%{transform:scale(1);opacity:1}100%{transform:scale(1.05) translateY(-35px);opacity:0}}
+  @keyframes giftPop{0%{transform:scale(.4) translateY(30px) rotate(-8deg);opacity:0}20%{transform:scale(1.25) translateY(0) rotate(6deg);opacity:1}35%{transform:scale(1.05) rotate(-5deg)}50%{transform:scale(1.2) rotate(5deg)}65%{transform:scale(1.05) rotate(-3deg)}80%{transform:scale(1.12);opacity:1}100%{transform:scale(1.05) translateY(-35px);opacity:0}}
   #stageVideo{width:100%;aspect-ratio:9/12;max-height:72vh;object-fit:cover;background:#000;border-radius:16px;display:block}
   #chat{height:300px;overflow:auto;background:#120722;border-radius:14px;padding:12px}
   .msg{margin:8px 0;line-height:1.35}.msg b{color:#f5c542}.sys{opacity:.75;font-style:italic}
@@ -172,8 +172,8 @@ function playGiftSound(gift) {
     if (giftAudio.state === "suspended") giftAudio.resume();
     const now = giftAudio.currentTime;
     if (gift.includes("Palmas")) {
-      for (let i = 0; i < 5; i++) {
-        const start = now + i * 0.16;
+      for (let i = 0; i < 55; i++) {
+        const start = now + Math.random() * 2.1;
         const buffer = giftAudio.createBuffer(1, giftAudio.sampleRate * 0.09, giftAudio.sampleRate);
         const data = buffer.getChannelData(0);
         for (let j = 0; j < data.length; j++) data[j] = (Math.random() * 2 - 1) * (1 - j / data.length);
@@ -181,13 +181,51 @@ function playGiftSound(gift) {
         source.buffer = buffer;
         const filter = giftAudio.createBiquadFilter();
         filter.type = "bandpass";
-        filter.frequency.value = 1600;
+        filter.frequency.value = 1200 + Math.random() * 900;
         filter.Q.value = 0.8;
         const gain = giftAudio.createGain();
-        gain.gain.setValueAtTime(0.5, start);
+        gain.gain.setValueAtTime(0.22 + Math.random() * 0.25, start);
         gain.gain.exponentialRampToValueAtTime(0.01, start + 0.09);
         source.connect(filter).connect(gain).connect(giftAudio.destination);
         source.start(start);
+      }
+      // Gritaria de torcida junto com as palmas
+      const cheerBuffer = giftAudio.createBuffer(1, giftAudio.sampleRate * 2.2, giftAudio.sampleRate);
+      const cheerData = cheerBuffer.getChannelData(0);
+      for (let j = 0; j < cheerData.length; j++) cheerData[j] = Math.random() * 2 - 1;
+      const cheer = giftAudio.createBufferSource();
+      cheer.buffer = cheerBuffer;
+      const cheerFilter = giftAudio.createBiquadFilter();
+      cheerFilter.type = "bandpass";
+      cheerFilter.frequency.setValueAtTime(650, now);
+      cheerFilter.frequency.exponentialRampToValueAtTime(950, now + 0.5);
+      cheerFilter.Q.value = 0.6;
+      const cheerGain = giftAudio.createGain();
+      cheerGain.gain.setValueAtTime(0.001, now);
+      cheerGain.gain.exponentialRampToValueAtTime(0.16, now + 0.35);
+      cheerGain.gain.setValueAtTime(0.16, now + 1.5);
+      cheerGain.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+      cheer.connect(cheerFilter).connect(cheerGain).connect(giftAudio.destination);
+      cheer.start(now);
+      for (let i = 0; i < 14; i++) {
+        const start = now + Math.random() * 0.7;
+        const voice = giftAudio.createOscillator();
+        voice.type = "sawtooth";
+        const base = 520 + Math.random() * 520;
+        voice.frequency.setValueAtTime(base, start);
+        voice.frequency.exponentialRampToValueAtTime(base * 1.35, start + 0.45);
+        voice.frequency.exponentialRampToValueAtTime(base * 0.95, start + 1.15);
+        const voiceFilter = giftAudio.createBiquadFilter();
+        voiceFilter.type = "bandpass";
+        voiceFilter.frequency.value = 1100 + Math.random() * 700;
+        voiceFilter.Q.value = 2.2;
+        const voiceGain = giftAudio.createGain();
+        voiceGain.gain.setValueAtTime(0.001, start);
+        voiceGain.gain.exponentialRampToValueAtTime(0.018, start + 0.18);
+        voiceGain.gain.exponentialRampToValueAtTime(0.001, start + 1.25);
+        voice.connect(voiceFilter).connect(voiceGain).connect(giftAudio.destination);
+        voice.start(start);
+        voice.stop(start + 1.3);
       }
     } else {
       const osc = giftAudio.createOscillator();
@@ -204,7 +242,7 @@ function playGiftSound(gift) {
 }
 function showGift(name, gift) {
   playGiftSound(gift);
-  if (navigator.vibrate) navigator.vibrate(gift.includes("Palmas") ? [70, 60, 70, 60, 70, 60, 120] : 60);
+  if (navigator.vibrate) navigator.vibrate(gift.includes("Palmas") ? [140, 50, 140, 50, 140, 50, 140, 50, 140, 50, 220] : 110);
   giftTotal += 1;
   giftCounts[gift] = (giftCounts[gift] || 0) + 1;
   const summary = Object.entries(giftCounts).map(([item, count]) => item + " x" + count).join(" • ");
