@@ -65,6 +65,7 @@
     <span class="badge">AO VIVO</span><span class="audience-badge" id="audienceCount">👁 0 assistindo</span>
     <h2 id="roomTitle">Sala</h2>
     <p class="status" id="status">Conectando...</p>
+    <button class="secondary" id="leaveRoom">🚪 Sair da sala</button>
 
     <video id="stageVideo" autoplay playsinline controls></video>
     <p class="status" id="stageStatus">Aguardando o cantor ligar a câmera e o microfone.</p>
@@ -479,6 +480,25 @@ try {
   if (savedProfile.handle) $("handle").value = savedProfile.handle;
 } catch (e) {}
 
+$("leaveRoom").onclick = () => {
+  if (!confirm("Você quer sair da sala LiveCantix? Sua câmera e seu microfone serão desligados.")) return;
+  const next = sortedQueue()[0];
+  if (isSinger && next && next[0] !== myId) publish({ type: "stage-approved", to: next[0] });
+  wantCamera = false;
+  wantMic = false;
+  singingQueue.delete(myId);
+  publish({ type: "queue-leave" });
+  publish({ type: "presence-leave" });
+  publish({ type: "leave" });
+  stopMedia(true);
+  isSinger = false;
+  participants.clear();
+  if (client) client.end(true);
+  client = null;
+  $("roomCard").hidden = true;
+  $("joinCard").hidden = false;
+  alert("Você saiu da sala LiveCantix. Para voltar, toque em Entrar na sala LiveCantix.");
+};
 $("join").onclick = () => {
   myName = $("name").value.trim() || "Convidado";
   myHandle = cleanHandle($("handle").value, myName);
