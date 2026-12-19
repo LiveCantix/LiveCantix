@@ -165,7 +165,46 @@ function cleanHandle(value, fallbackName) {
 const giftCounts = {};
 let giftTotal = 0;
 let giftTimer = null;
+let giftAudio = null;
+function playGiftSound(gift) {
+  try {
+    giftAudio = giftAudio || new (window.AudioContext || window.webkitAudioContext)();
+    if (giftAudio.state === "suspended") giftAudio.resume();
+    const now = giftAudio.currentTime;
+    if (gift.includes("Palmas")) {
+      for (let i = 0; i < 5; i++) {
+        const start = now + i * 0.16;
+        const buffer = giftAudio.createBuffer(1, giftAudio.sampleRate * 0.09, giftAudio.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let j = 0; j < data.length; j++) data[j] = (Math.random() * 2 - 1) * (1 - j / data.length);
+        const source = giftAudio.createBufferSource();
+        source.buffer = buffer;
+        const filter = giftAudio.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.value = 1600;
+        filter.Q.value = 0.8;
+        const gain = giftAudio.createGain();
+        gain.gain.setValueAtTime(0.5, start);
+        gain.gain.exponentialRampToValueAtTime(0.01, start + 0.09);
+        source.connect(filter).connect(gain).connect(giftAudio.destination);
+        source.start(start);
+      }
+    } else {
+      const osc = giftAudio.createOscillator();
+      const gain = giftAudio.createGain();
+      osc.frequency.setValueAtTime(880, now);
+      osc.frequency.exponentialRampToValueAtTime(1320, now + 0.18);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+      osc.connect(gain).connect(giftAudio.destination);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    }
+  } catch (e) {}
+}
 function showGift(name, gift) {
+  playGiftSound(gift);
+  if (navigator.vibrate) navigator.vibrate(gift.includes("Palmas") ? [70, 60, 70, 60, 70, 60, 120] : 60);
   giftTotal += 1;
   giftCounts[gift] = (giftCounts[gift] || 0) + 1;
   const summary = Object.entries(giftCounts).map(([item, count]) => item + " x" + count).join(" • ");
