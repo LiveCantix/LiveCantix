@@ -194,11 +194,19 @@ let joinedOnce = false;
 let connectedToHost = false;
 let lastViewerReadyAt = 0;
 const $ = id => document.getElementById(id);
-const rtcConfig = { iceServers: [
-  { urls: "stun:stun.l.google.com:19302" },
-  { urls: "stun:stun1.l.google.com:19302" },
-  { urls: "stun:stun2.l.google.com:19302" }
-] };
+const rtcConfig = {
+  iceCandidatePoolSize: 10,
+  bundlePolicy: "max-bundle",
+  rtcpMuxPolicy: "require",
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun2.l.google.com:19302" },
+    { urls: "turn:openrelay.metered.ca:80", username: "openrelayproject", credential: "openrelayproject" },
+    { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
+    { urls: "turns:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" }
+  ]
+};
 
 function add(html, cls = "msg") {
   const d = document.createElement("div");
@@ -652,6 +660,7 @@ async function offerToViewer(viewerId) {
   const old = peers.get(viewerId);
   if (old) old.close();
   const pc = new RTCPeerConnection(rtcConfig);
+  pc._createdAt = Date.now();
   peers.set(viewerId, pc);
   localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
   pc.onicecandidate = event => {
@@ -693,8 +702,9 @@ async function handleOffer(m) {
     if (["failed", "closed", "disconnected"].includes(pc.connectionState)) {
       connectedToHost = false;
       if (pc.connectionState === "failed") {
-        setStage("A conexão do vídeo falhou nesta rede. Toque em Assistir ao cantor para tentar de novo.");
+        setStage("Tentando conectar o vídeo de novo...");
         $("watchButton").hidden = false;
+        setTimeout(() => requestViewerConnection(true), 1200);
       }
     }
   };
@@ -1014,7 +1024,8 @@ $("join").onclick = () => {
       if (m.type === "viewer-ready" && isSinger) {
         waitingViewers.add(m.from);
         const existing = peers.get(m.from);
-        if (localStream && !(existing && ["connected", "connecting"].includes(existing.connectionState))) {
+        const existingStuck = existing && existing.connectionState === "connecting" && Date.now() - (existing._createdAt || 0) > 10000;
+        if (localStream && !(existing && ["connected", "connecting"].includes(existing.connectionState) && !existingStuck)) {
           offerToViewer(m.from).catch(() => {});
         }
       }
