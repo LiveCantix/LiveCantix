@@ -31,6 +31,10 @@
   iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:14px;background:#000}
   .status{font-size:13px;opacity:.88;line-height:1.45}
   .badge{display:inline-block;background:#ff0033;border-radius:999px;padding:3px 10px;font-weight:800;font-size:12px}
+  .person{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#ffffff10;border:1px solid #ffffff20;border-radius:14px;padding:10px 12px;margin:8px 0}
+  .person b{display:block}.person span{display:block;font-size:13px;opacity:.82}
+  .follow{background:#ff4d7e;color:#fff;padding:9px 13px;white-space:nowrap}
+  .follow.following{background:#ffffff22;color:#fff}
   footer{text-align:center;opacity:.7;padding:24px;font-size:13px}
 </style>
 </head>
@@ -48,6 +52,8 @@
     <h2>Entrar na sala</h2>
     <label>Seu nome</label>
     <input type="text" id="name" placeholder="Ex.: Jefferson Anjos" autocomplete="name">
+    <label>Seu @ no LiveCantix</label>
+    <input type="text" id="handle" placeholder="Ex.: jeffersonanjos01" autocomplete="username">
     <label>Sala</label>
     <input type="text" id="room" value="jeffersonanjos01">
     <label>Como você vai entrar?</label>
@@ -62,7 +68,7 @@
       </label>
     </div>
     <button class="primary" id="join">Entrar na sala</button>
-    <p class="status">Teste gratuito. A câmera e o microfone só ligam se o cantor tocar no botão e aceitar a permissão do celular. Não coloque senha, CPF ou dados bancários no chat.</p>
+    <p class="status">Teste gratuito. A câmera e o microfone só ligam se o cantor tocar no botão e aceitar a permissão do celular. Seu nome, seu @ e quem você segue ficam guardados neste celular. Não coloque senha, CPF ou dados bancários no chat.</p>
   </section>
 
   <section class="card" id="roomCard" hidden>
@@ -83,6 +89,12 @@
       <button id="sendLink">Mostrar</button>
     </div>
 
+    <h3>Pessoas nesta sala</h3>
+    <p class="status">Toque em <b>Seguir</b> para guardar a pessoa na sua lista neste celular.</p>
+    <div id="people"></div>
+    <h3>Quem você segue</h3>
+    <div id="following"></div>
+
     <h3>Chat da sala</h3>
     <div id="chat"></div>
     <p class="status">Presentinhos de teste: são fictícios, valem só pontos de brincadeira. Ninguém paga e ninguém recebe dinheiro.</p>
@@ -102,7 +114,10 @@
 
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
-let client, topic, myName = "", isSinger = false;
+let client, topic, myName = "", myHandle = "", isSinger = false;
+const participants = new Map();
+let following = {};
+try { following = JSON.parse(localStorage.getItem("livecantix-following") || "{}"); } catch (e) { following = {}; }
 let localStream = null, viewerPc = null, hostId = "";
 const myId = "u" + Math.random().toString(16).slice(2) + Date.now().toString(16);
 const peers = new Map();
@@ -123,10 +138,58 @@ function esc(s) {
 }
 function publish(obj) {
   if (client && client.connected) {
-    client.publish(topic, JSON.stringify(Object.assign({ from: myId, name: myName }, obj)));
+    client.publish(topic, JSON.stringify(Object.assign({ from: myId, name: myName, handle: myHandle, role: isSinger ? "singer" : "viewer" }, obj)));
   }
 }
 function setStage(text) { $("stageStatus").textContent = text; }
+function cleanHandle(value, fallbackName) {
+  let h = String(value || "").trim().toLowerCase().replace(/^@+/, "").replace(/[^a-z0-9._-]/g, "");
+  if (!h) h = String(fallbackName || "convidado").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9._-]/g, "");
+  return h || "convidado";
+}
+function saveFollowing() {
+  localStorage.setItem("livecantix-following", JSON.stringify(following));
+}
+function personRow(person, isMe) {
+  const handle = cleanHandle(person.handle, person.name);
+  const isFollowing = !!following[handle];
+  const roleText = person.role === "singer" ? "🎤 Cantor" : "👀 Público";
+  const liveText = person.live ? " • ao vivo agora" : "";
+  const button = isMe
+    ? '<button class="follow following" disabled>Você</button>'
+    : '<button class="follow' + (isFollowing ? ' following' : '') + '" data-follow="' + esc(handle) + '" data-name="' + esc(person.name || handle) + '">' + (isFollowing ? 'Seguindo' : 'Seguir') + '</button>';
+  return '<div class="person"><div><b>' + esc(person.name || handle) + '</b><span>@' + esc(handle) + ' • ' + roleText + liveText + '</span></div>' + button + '</div>';
+}
+function renderPeople() {
+  const now = Date.now();
+  for (const [id, person] of Array.from(participants.entries())) {
+    if (now - person.seenAt > 16000) participants.delete(id);
+  }
+  const others = Array.from(participants.values()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  $("people").innerHTML = personRow({ name: myName, handle: myHandle, role: isSinger ? "singer" : "viewer", live: !!localStream }, true)
+    + (others.length ? others.map(person => personRow(person, false)).join("") : '<p class="status">Ainda não apareceu outra pessoa nesta sala.</p>');
+  const followed = Object.entries(following).sort((a, b) => String(a[1].name).localeCompare(String(b[1].name)));
+  $("following").innerHTML = followed.length
+    ? followed.map(([handle, person]) => personRow({ name: person.name, handle, role: person.role }, false)).join("")
+    : '<p class="status">Você ainda não segue ninguém. Quando alguém entrar na sala, toque em Seguir.</p>';
+  document.querySelectorAll("[data-follow]").forEach(button => {
+    button.onclick = () => {
+      const handle = button.dataset.follow;
+      if (following[handle]) {
+        delete following[handle];
+        add("Você deixou de seguir @" + esc(handle) + ".", "msg sys");
+      } else {
+        following[handle] = { name: button.dataset.name || handle, role: "viewer" };
+        add("⭐ Agora você segue <b>" + esc(button.dataset.name || handle) + "</b> (@" + esc(handle) + ").");
+      }
+      saveFollowing();
+      renderPeople();
+    };
+  });
+}
+function announcePresence() {
+  publish({ type: "presence", live: !!localStream });
+}
 
 function showExternalVideo(url) {
   let embed = "";
@@ -233,6 +296,8 @@ async function startCamera() {
     $("stopCamera").hidden = false;
     setStage("Sua câmera e seu microfone estão ligados. Quem entrar nesta sala poderá te ver e ouvir.");
     publish({ type: "host-ready" });
+    announcePresence();
+    renderPeople();
     for (const viewerId of Array.from(waitingViewers)) {
       offerToViewer(viewerId).catch(() => {});
     }
@@ -253,18 +318,31 @@ function stopCamera() {
   $("stopCamera").hidden = true;
   setStage("Câmera e microfone desligados.");
   publish({ type: "host-stopped" });
+  announcePresence();
+  renderPeople();
 }
+
+try {
+  const savedProfile = JSON.parse(localStorage.getItem("livecantix-profile") || "{}");
+  if (savedProfile.name) $("name").value = savedProfile.name;
+  if (savedProfile.handle) $("handle").value = savedProfile.handle;
+  if (savedProfile.room) $("room").value = savedProfile.room;
+} catch (e) {}
 
 $("join").onclick = () => {
   myName = $("name").value.trim() || "Convidado";
+  myHandle = cleanHandle($("handle").value, myName);
+  $("handle").value = myHandle;
   isSinger = document.querySelector('input[name="role"]:checked').value === "singer";
   const room = ($("room").value.trim() || "geral").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+  localStorage.setItem("livecantix-profile", JSON.stringify({ name: myName, handle: myHandle, room }));
   topic = "livecantix/teste/" + room;
   $("joinCard").hidden = true;
   $("roomCard").hidden = false;
   $("roomTitle").textContent = "Sala de " + room;
   $("startCamera").hidden = !isSinger;
   $("watchButton").hidden = isSinger;
+  renderPeople();
   setStage(isSinger
     ? "Você entrou como cantor. Toque em Ligar câmera e microfone quando estiver pronto."
     : "Você entrou como público. Se o cantor já estiver ao vivo, toque em Assistir ao cantor.");
@@ -276,9 +354,12 @@ $("join").onclick = () => {
   client.on("connect", () => {
     client.subscribe(topic);
     $("status").textContent = "Conectado. Quem entrar nesta mesma sala conversa com você.";
+    announcePresence();
+    publish({ type: "presence-request" });
     if (!joinedOnce) {
       publish({ type: "join" });
       joinedOnce = true;
+      setInterval(() => { announcePresence(); renderPeople(); }, 5000);
     }
     if (isSinger && localStream) publish({ type: "host-ready" });
     if (!isSinger) publish({ type: "viewer-ready" });
@@ -287,7 +368,23 @@ $("join").onclick = () => {
     try {
       const m = JSON.parse(p.toString());
       if (!m || m.from === myId) return;
-      if (m.type === "chat") add("<b>" + esc(m.name) + ":</b> " + esc(m.text));
+      if (m.type === "presence" || m.type === "join") {
+        const handle = cleanHandle(m.handle, m.name);
+        const wasHere = participants.has(m.from);
+        participants.set(m.from, { name: m.name || handle, handle, role: m.role || "viewer", live: !!m.live, seenAt: Date.now() });
+        if (following[handle]) {
+          following[handle] = { name: m.name || handle, role: m.role || "viewer" };
+          saveFollowing();
+          if (!wasHere) add("⭐ <b>" + esc(m.name || handle) + "</b> (@" + esc(handle) + "), que você segue, está nesta sala.");
+        }
+        renderPeople();
+      }
+      if (m.type === "presence-request") announcePresence();
+      if (m.type === "leave") {
+        participants.delete(m.from);
+        renderPeople();
+      }
+      if (m.type === "chat") add("<b>" + esc(m.name) + " (@" + esc(cleanHandle(m.handle, m.name)) + "):</b> " + esc(m.text));
       if (m.type === "gift") add("🎁 <b>" + esc(m.name) + "</b> enviou " + esc(m.gift));
       if (m.type === "join") add(esc(m.name) + " entrou na sala.", "msg sys");
       if (m.type === "live") {
@@ -348,6 +445,7 @@ $("sendLink").onclick = () => {
   publish({ type: "live", url: v });
   showExternalVideo(v);
 };
+window.addEventListener("beforeunload", () => publish({ type: "leave" }));
 </script>
 </body>
 </html>
