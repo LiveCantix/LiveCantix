@@ -157,26 +157,38 @@ function cleanHandle(value, fallbackName) {
 function saveFollowing() {
   localStorage.setItem("livecantix-following", JSON.stringify(following));
 }
+function isOwner() {
+  return myHandle === "jeffersonanjos01";
+}
 function personRow(person, isMe) {
   const handle = cleanHandle(person.handle, person.name);
   const isFollowing = !!following[handle];
-  const roleText = person.role === "singer" ? "🎤 Cantor" : "👀 Público";
-  const liveText = person.live ? " • ao vivo agora" : "";
+  const roleText = person.role === "singer" ? "🎤 No palco" : "👀 Na sala";
+  const mediaText = [person.camera ? "câmera ligada" : "", person.mic ? "microfone ligado" : ""].filter(Boolean).join(" e ");
+  const liveText = person.live ? " • ao vivo agora" + (mediaText ? " (" + mediaText + ")" : "") : "";
   const button = isMe
     ? '<button class="follow following" disabled>Você</button>'
     : '<button class="follow' + (isFollowing ? ' following' : '') + '" data-follow="' + esc(handle) + '" data-name="' + esc(person.name || handle) + '">' + (isFollowing ? 'Seguindo' : 'Seguir') + '</button>';
-  return '<div class="person"><div><b>' + esc(person.name || handle) + '</b><span>@' + esc(handle) + ' • ' + roleText + liveText + '</span></div>' + button + '</div>';
+  const ownerControls = (!isMe && isOwner() && person.id)
+    ? '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">' +
+      '<button class="follow" data-owner-action="mic-off" data-target="' + esc(person.id) + '">🔇 Desligar microfone</button>' +
+      '<button class="follow" data-owner-action="camera-off" data-target="' + esc(person.id) + '">📷 Desligar câmera</button>' +
+      '<button class="follow" data-owner-action="stage-off" data-target="' + esc(person.id) + '">Tirar do palco</button>' +
+      '<button class="follow following" data-owner-action="kick" data-target="' + esc(person.id) + '">Remover da sala</button></div>'
+    : '';
+  return '<div class="person"><div><b>' + esc(person.name || handle) + '</b><span>@' + esc(handle) + ' • ' + roleText + liveText + '</span>' + ownerControls + '</div>' + button + '</div>';
 }
 function renderPeople() {
   const now = Date.now();
   for (const [id, person] of Array.from(participants.entries())) {
     if (now - person.seenAt > 10000) participants.delete(id);
   }
-  const others = Array.from(participants.values()).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  const others = Array.from(participants.entries()).map(([id, person]) => Object.assign({ id }, person)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
   const audience = others.filter(person => person.role !== "singer").length + (isSinger ? 0 : 1);
   const total = others.length + 1;
   $("audienceCount").textContent = "👁 " + audience + (audience === 1 ? " assistindo" : " assistindo") + " • " + total + (total === 1 ? " pessoa na sala" : " pessoas na sala");
-  $("people").innerHTML = personRow({ name: myName, handle: myHandle, role: isSinger ? "singer" : "viewer", live: !!localStream }, true)
+  $("people").innerHTML = (isOwner() ? '<p class="status"><b>👑 Controle do dono ligado.</b> Você pode desligar microfone ou câmera, tirar do palco e remover da sala.</p>' : '')
+    + personRow({ name: myName, handle: myHandle, role: isSinger ? "singer" : "viewer", live: !!localStream, camera: wantCamera, mic: wantMic }, true)
     + (others.length ? others.map(person => personRow(person, false)).join("") : '<p class="status">Ainda não apareceu outra pessoa nesta sala.</p>');
   const followed = Object.entries(following).sort((a, b) => String(a[1].name).localeCompare(String(b[1].name)));
   $("following").innerHTML = followed.length
@@ -194,6 +206,20 @@ function renderPeople() {
         add("⭐ Agora você segue <b>" + esc(button.dataset.name || handle) + "</b> (@" + esc(handle) + ").");
       }
       saveFollowing();
+      renderPeople();
+    };
+  });
+  document.querySelectorAll("[data-owner-action]").forEach(button => {
+    button.onclick = () => {
+      const action = button.dataset.ownerAction;
+      const target = button.dataset.target;
+      const person = participants.get(target);
+      const labels = { "mic-off": "desligar o microfone de", "camera-off": "desligar a câmera de", "stage-off": "tirar do palco", "kick": "remover da sala" };
+      if (!confirm("Você quer " + labels[action] + " " + (person ? person.name : "esta pessoa") + "?")) return;
+      publish({ type: "owner-action", to: target, action });
+      add("👑 Controle do dono: " + labels[action] + " <b>" + esc(person ? person.name : "pessoa") + "</b>.", "msg sys");
+      if (action === "kick") participants.delete(target);
+      if (action === "stage-off") singingQueue.delete(target);
       renderPeople();
     };
   });
@@ -227,7 +253,7 @@ function checkQueuePromotion() {
   }
 }
 function announcePresence() {
-  publish({ type: "presence", live: !!localStream });
+  publish({ type: "presence", live: !!localStream, camera: wantCamera, mic: wantMic });
 }
 function requestViewerConnection(force = false) {
   if (isSinger || connectedToHost) return;
@@ -493,7 +519,7 @@ $("join").onclick = () => {
       if (m.type === "presence" || m.type === "join") {
         const handle = cleanHandle(m.handle, m.name);
         const wasHere = participants.has(m.from);
-        participants.set(m.from, { name: m.name || handle, handle, role: m.role || "viewer", live: !!m.live, seenAt: Date.now() });
+        participants.set(m.from, { name: m.name || handle, handle, role: m.role || "viewer", live: !!m.live, camera: !!m.camera, mic: !!m.mic, seenAt: Date.now() });
         if (following[handle]) {
           following[handle] = { name: m.name || handle, role: m.role || "viewer" };
           saveFollowing();
@@ -549,6 +575,49 @@ $("join").onclick = () => {
       }
       if (m.type === "stage-rejected" && !isSinger && m.to === myId) {
         setStage("O cantor não passou o palco agora. Você continua no público e pode pedir de novo depois.");
+      }
+      if (m.type === "owner-action" && m.to === myId && cleanHandle(m.handle, m.name) === "jeffersonanjos01") {
+        if (m.action === "mic-off") {
+          wantMic = false;
+          updateMediaButtons();
+          if (isSinger) await refreshMedia();
+          setStage("O dono da sala desligou seu microfone.");
+          add("🔇 O dono da sala desligou seu microfone.", "msg sys");
+        }
+        if (m.action === "camera-off") {
+          wantCamera = false;
+          updateMediaButtons();
+          if (isSinger) await refreshMedia();
+          setStage("O dono da sala desligou sua câmera.");
+          add("📷 O dono da sala desligou sua câmera.", "msg sys");
+        }
+        if (m.action === "stage-off") {
+          singingQueue.delete(myId);
+          publish({ type: "queue-leave" });
+          if (isSinger) becomeViewer("O dono da sala tirou você do palco. Você continua na sala.");
+          else setStage("O dono da sala tirou você da fila/palco. Você continua na sala.");
+          add("O dono da sala tirou você do palco.", "msg sys");
+        }
+        if (m.action === "kick") {
+          wantCamera = false;
+          wantMic = false;
+          singingQueue.delete(myId);
+          publish({ type: "queue-leave" });
+          publish({ type: "presence-leave" });
+          stopMedia(true);
+          isSinger = false;
+          if (client) client.end(true);
+          $("roomCard").hidden = true;
+          $("joinCard").hidden = false;
+          alert("O dono da sala removeu você desta sala.");
+        }
+        announcePresence();
+        renderPeople();
+      }
+      if (m.type === "presence-leave") {
+        participants.delete(m.from);
+        singingQueue.delete(m.from);
+        renderPeople();
       }
       if (m.type === "viewer-ready" && isSinger) {
         waitingViewers.add(m.from);
