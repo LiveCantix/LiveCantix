@@ -44,6 +44,22 @@
   .follow{background:#ff4d7e;color:#fff;padding:9px 13px;white-space:nowrap}
   .follow.following{background:#ffffff22;color:#fff}
   #mediaControls button{flex:1}
+  .ranking-box{background:linear-gradient(160deg,#ffffff14,#f5c54214);border:1px solid #f5c54255;border-radius:16px;padding:14px;margin:14px 0}
+  .ranking-box h3{margin:4px 0 8px}
+  .rank-row{display:flex;align-items:center;gap:10px;background:#12072299;border-radius:12px;padding:10px 12px;margin:7px 0}
+  .rank-pos{font-size:22px;min-width:38px;text-align:center}
+  .rank-name{flex:1}.rank-name b{display:block}.rank-name span{font-size:12px;opacity:.8}
+  .rank-points{font-weight:900;color:#f5c542;white-space:nowrap}
+  .member-circles{display:flex;gap:14px;overflow-x:auto;padding:8px 2px 12px}
+  .member-circle{min-width:76px;text-align:center;font-size:12px}
+  .avatar{position:relative;width:64px;height:64px;margin:0 auto 6px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;background:linear-gradient(145deg,#7b2ff7,#ff4d7e);border:3px solid #ffffff35}
+  .avatar.live-ring{border-color:#ff0033;box-shadow:0 0 0 4px #ff003355}
+  .online-dot{position:absolute;right:1px;bottom:3px;width:16px;height:16px;border-radius:50%;background:#22c55e;border:3px solid #24102e}
+  .offline-dot{position:absolute;right:1px;bottom:3px;width:16px;height:16px;border-radius:50%;background:#8b8b9e;border:3px solid #24102e}
+  .member-row{display:flex;align-items:center;gap:12px;background:#12072299;border-radius:14px;padding:10px 12px;margin:7px 0}
+  .member-row .avatar{width:52px;height:52px;min-width:52px;font-size:21px;margin:0}
+  .member-info{flex:1;min-width:0}.member-info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .member-info span{display:block;font-size:12px;opacity:.82;line-height:1.35}
   footer{text-align:center;opacity:.7;padding:24px;font-size:13px}
 </style>
 </head>
@@ -87,6 +103,18 @@
     <h3>Fila para cantar</h3>
     <div id="queue"></div>
     <button class="primary" id="callNext" hidden>Chamar o próximo da fila</button>
+
+    <div class="ranking-box" id="rankingBox">
+      <h3>🏆 Ranking ao vivo</h3>
+      <p class="status">Os presentinhos viram pontos para o cantor que está no palco. Palmas valem 5, Rosa 10, Microfone 25 e Troféu 50.</p>
+      <h4>👥 Pessoas da plataforma</h4>
+      <div class="member-circles" id="memberCircles"></div>
+      <div id="memberList"></div>
+      <h4>🎤 Cantores mais presenteados</h4>
+      <div id="singerRanking"><p class="status">Ainda ninguém recebeu presentinho. O primeiro pode ser você!</p></div>
+      <h4>💛 Fãs que mais mandaram</h4>
+      <div id="fanRanking"><p class="status">Ainda ninguém mandou presentinho.</p></div>
+    </div>
 
     <div id="externalBox"></div>
     <label>Link da live do TikTok ou YouTube (opcional)</label>
@@ -256,15 +284,108 @@ function playGiftSound(gift) {
     }
   } catch (e) {}
 }
-function showGift(name, gift) {
+const singerPoints = {};
+const fanPoints = {};
+const giftValues = { "👏 Palmas": 5, "🌹 Rosa": 10, "🎤 Microfone": 25, "🏆 Troféu": 50 };
+function currentSinger() {
+  if (isSinger) return { name: myName || "Você", handle: myHandle };
+  for (const person of participants.values()) {
+    if (person.role === "singer") return { name: person.name, handle: person.handle };
+  }
+  return null;
+}
+function addPoints(map, name, handle, points) {
+  const key = cleanHandle(handle, name);
+  if (!map[key]) map[key] = { name: name || key, handle: key, points: 0 };
+  map[key].name = name || map[key].name;
+  map[key].points += points;
+}
+function renderRankingList(el, map, emptyText) {
+  const rows = Object.values(map).sort((a, b) => b.points - a.points).slice(0, 10);
+  if (!rows.length) { el.innerHTML = '<p class="status">' + emptyText + '</p>'; return; }
+  const medals = ["🥇", "🥈", "🥉"];
+  el.innerHTML = rows.map((row, i) =>
+    '<div class="rank-row"><div class="rank-pos">' + (medals[i] || (i + 1) + "º") + '</div>' +
+    '<div class="rank-name"><b>' + esc(row.name) + '</b><span>@' + esc(row.handle) + '</span></div>' +
+    '<div class="rank-points">' + row.points + ' pts</div></div>'
+  ).join("");
+}
+let knownMembers = {};
+try { knownMembers = JSON.parse(localStorage.getItem("livecantix-members") || "{}"); } catch (e) { knownMembers = {}; }
+function rememberMember(name, handle) {
+  const key = cleanHandle(handle, name);
+  if (!key) return;
+  knownMembers[key] = { name: name || (knownMembers[key] && knownMembers[key].name) || key, handle: key, lastSeen: Date.now() };
+  localStorage.setItem("livecantix-members", JSON.stringify(knownMembers));
+}
+function renderMembers() {
+  const members = {};
+  Object.values(knownMembers).forEach(m => { members[m.handle] = { name: m.name, handle: m.handle, online: false, role: "viewer", followers: new Set() }; });
+  Object.entries(following).forEach(([handle, person]) => {
+    if (!members[handle]) members[handle] = { name: person.name || handle, handle, online: false, role: person.role || "viewer", followers: new Set() };
+  });
+  [singerPoints, fanPoints].forEach(map => Object.values(map).forEach(row => {
+    if (!members[row.handle]) members[row.handle] = { name: row.name, handle: row.handle, online: false, role: "viewer", followers: new Set() };
+  }));
+  if (myHandle) members[myHandle] = { name: myName || myHandle, handle: myHandle, online: true, role: isSinger ? "singer" : "viewer", followers: (members[myHandle] && members[myHandle].followers) || new Set() };
+  participants.forEach(person => {
+    const handle = cleanHandle(person.handle, person.name);
+    rememberMember(person.name, handle);
+    if (!members[handle]) members[handle] = { name: person.name || handle, handle, online: false, role: "viewer", followers: new Set() };
+    members[handle].name = person.name || members[handle].name;
+    members[handle].online = true;
+    if (person.role === "singer") members[handle].role = "singer";
+    (person.following || []).forEach(followed => {
+      const followedHandle = cleanHandle(followed, followed);
+      if (!members[followedHandle]) members[followedHandle] = { name: followedHandle, handle: followedHandle, online: false, role: "viewer", followers: new Set() };
+      members[followedHandle].followers.add(handle);
+    });
+  });
+  Object.keys(following).forEach(handle => { if (members[handle] && myHandle) members[handle].followers.add(myHandle); });
+  const rows = Object.values(members).map(m => Object.assign({}, m, {
+    followerCount: m.followers.size,
+    points: ((singerPoints[m.handle] || {}).points || 0) + ((fanPoints[m.handle] || {}).points || 0)
+  })).sort((a, b) => (b.online - a.online) || (b.points - a.points) || String(a.name).localeCompare(String(b.name)));
+  const initial = name => esc(String(name || "?").trim().charAt(0).toUpperCase() || "?");
+  $("memberCircles").innerHTML = rows.length ? rows.map(m =>
+    '<div class="member-circle"><div class="avatar' + (m.role === "singer" && m.online ? ' live-ring' : '') + '">' + initial(m.name) +
+    (m.online ? '<span class="online-dot"></span>' : '') + '</div>' +
+    esc(m.name) + '<br><span>' + (m.online ? (m.role === "singer" ? '🎤 no palco' : '🟢 online') : '⚪ offline') + '</span></div>'
+  ).join("") : '<p class="status">Ainda ninguém apareceu por aqui.</p>';
+  $("memberList").innerHTML = rows.length ? rows.map(m =>
+    '<div class="member-row"><div class="avatar' + (m.role === "singer" && m.online ? ' live-ring' : '') + '">' + initial(m.name) +
+    (m.online ? '<span class="online-dot"></span>' : '') + '</div>' +
+    '<div class="member-info"><b>' + esc(m.name) + (m.handle === myHandle ? ' (você)' : '') + '</b>' +
+    '<span>@' + esc(m.handle) + ' • ' + (m.online ? (m.role === "singer" ? '🎤 cantando agora' : '🟢 online agora') : '⚪ offline') + '</span>' +
+    '<span>' + m.followerCount + (m.followerCount === 1 ? ' seguidor' : ' seguidores') + ' na sala • ' + m.points + ' pts no ranking</span></div></div>'
+  ).join("") : '<p class="status">Ainda ninguém apareceu por aqui.</p>';
+}
+function renderRanking() {
+  renderMembers();
+  renderRankingList($("singerRanking"), singerPoints, "Ainda ninguém recebeu presentinho. O primeiro pode ser você!");
+  renderRankingList($("fanRanking"), fanPoints, "Ainda ninguém mandou presentinho.");
+}
+function mergeRanking(map, incoming) {
+  if (!incoming || typeof incoming !== "object") return;
+  Object.values(incoming).forEach(row => {
+    if (!row || !row.handle) return;
+    const key = cleanHandle(row.handle, row.name);
+    if (!map[key] || row.points > map[key].points) map[key] = { name: row.name || key, handle: key, points: row.points || 0 };
+  });
+}
+function showGift(name, gift, senderHandle, recipient) {
   playGiftSound(gift);
   if (navigator.vibrate) navigator.vibrate(gift.includes("Palmas") ? [160, 45, 160, 45, 160, 45, 160, 45, 160, 45, 160, 45, 260] : 110);
   giftTotal += 1;
   giftCounts[gift] = (giftCounts[gift] || 0) + 1;
   const summary = Object.entries(giftCounts).map(([item, count]) => item + " x" + count).join(" • ");
   $("giftCount").textContent = "Presentinhos nesta sala: " + giftTotal + " (" + summary + ")";
+  const points = giftValues[gift] || 5;
+  addPoints(fanPoints, name, senderHandle || name, points);
+  if (recipient && recipient.handle) addPoints(singerPoints, recipient.name, recipient.handle, points);
+  renderRanking();
   $("giftBig").textContent = gift.split(" ")[0] || "🎁";
-  $("giftWho").textContent = name + " enviou " + gift;
+  $("giftWho").textContent = name + " enviou " + gift + (recipient ? " para " + recipient.name : "") + " (+" + points + " pts)";
   const burst = $("giftBurst");
   burst.querySelectorAll(".confetti").forEach(el => el.remove());
   if (gift.includes("Palmas")) {
@@ -282,7 +403,7 @@ function showGift(name, gift) {
   burst.style.display = "flex";
   clearTimeout(giftTimer);
   giftTimer = setTimeout(() => { burst.style.display = "none"; }, gift.includes("Palmas") ? 3600 : 1650);
-  add("🎁 <b>" + esc(name) + "</b> enviou " + esc(gift));
+  add("🎁 <b>" + esc(name) + "</b> enviou " + esc(gift) + (recipient ? " para <b>" + esc(recipient.name) + "</b>" : "") + " (+" + points + " pts)");
 }
 function saveFollowing() {
   localStorage.setItem("livecantix-following", JSON.stringify(following));
@@ -325,6 +446,7 @@ function renderPeople() {
     ? followed.map(([handle, person]) => personRow({ name: person.name, handle, role: person.role }, false)).join("")
     : '<p class="status">Você ainda não segue ninguém. Quando alguém entrar na sala, toque em Seguir.</p>';
   renderQueue();
+  renderRanking();
   document.querySelectorAll("[data-follow]").forEach(button => {
     button.onclick = () => {
       const handle = button.dataset.follow;
@@ -336,6 +458,7 @@ function renderPeople() {
         add("⭐ Agora você segue <b>" + esc(button.dataset.name || handle) + "</b> (@" + esc(handle) + ").");
       }
       saveFollowing();
+      announcePresence();
       renderPeople();
     };
   });
@@ -383,7 +506,7 @@ function checkQueuePromotion() {
   }
 }
 function announcePresence() {
-  publish({ type: "presence", live: !!localStream, camera: wantCamera, mic: wantMic });
+  publish({ type: "presence", live: !!localStream, camera: wantCamera, mic: wantMic, following: Object.keys(following) });
 }
 function requestViewerConnection(force = false) {
   if (isSinger || connectedToHost) return;
@@ -653,6 +776,7 @@ $("join").onclick = () => {
     announcePresence();
     publish({ type: "presence-request" });
     publish({ type: "queue-request" });
+    publish({ type: "ranking-request" });
     if (!joinedOnce) {
       publish({ type: "join" });
       joinedOnce = true;
@@ -668,7 +792,7 @@ $("join").onclick = () => {
       if (m.type === "presence" || m.type === "join") {
         const handle = cleanHandle(m.handle, m.name);
         const wasHere = participants.has(m.from);
-        participants.set(m.from, { name: m.name || handle, handle, role: m.role || "viewer", live: !!m.live, camera: !!m.camera, mic: !!m.mic, seenAt: Date.now() });
+        participants.set(m.from, { name: m.name || handle, handle, role: m.role || "viewer", live: !!m.live, camera: !!m.camera, mic: !!m.mic, following: Array.isArray(m.following) ? m.following : [], seenAt: Date.now() });
         if (following[handle]) {
           following[handle] = { name: m.name || handle, role: m.role || "viewer" };
           saveFollowing();
@@ -683,7 +807,15 @@ $("join").onclick = () => {
         renderPeople();
       }
       if (m.type === "chat") add("<b>" + esc(m.name) + " (@" + esc(cleanHandle(m.handle, m.name)) + "):</b> " + esc(m.text));
-      if (m.type === "gift") showGift(m.name || "Convidado", m.gift || "🎁 Presente");
+      if (m.type === "gift") showGift(m.name || "Convidado", m.gift || "🎁 Presente", m.handle, m.recipient);
+      if (m.type === "ranking-request" && (Object.keys(singerPoints).length || Object.keys(fanPoints).length)) {
+        publish({ type: "ranking-state", singerPoints, fanPoints });
+      }
+      if (m.type === "ranking-state") {
+        mergeRanking(singerPoints, m.singerPoints);
+        mergeRanking(fanPoints, m.fanPoints);
+        renderRanking();
+      }
       if (m.type === "join") add(esc(m.name) + " entrou na sala.", "msg sys");
       if (m.type === "live") {
         add("📡 <b>" + esc(m.name) + "</b> colocou a live na sala.");
@@ -849,8 +981,9 @@ $("send").onclick = () => {
 $("text").addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
 document.querySelectorAll(".gift").forEach(b => {
   b.onclick = () => {
-    publish({ type: "gift", gift: b.dataset.gift });
-    showGift(myName || "Você", b.dataset.gift);
+    const recipient = currentSinger();
+    publish({ type: "gift", gift: b.dataset.gift, recipient });
+    showGift(myName || "Você", b.dataset.gift, myHandle, recipient);
   };
 });
 $("sendLink").onclick = () => {
