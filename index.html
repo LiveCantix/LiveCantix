@@ -23,7 +23,12 @@
   button:disabled{opacity:.55;cursor:wait}
   .primary{background:linear-gradient(90deg,#ff4d7e,#f5c542);color:#24102e;width:100%}
   .secondary{background:#ffffff18;color:#fff;width:100%;margin-top:8px}
-  .gift{background:#ffffff16;color:#fff;margin:4px}
+  .gift{background:#ffffff16;color:#fff;margin:4px;transition:transform .15s}
+  .gift:active{transform:scale(1.12)}
+  #giftBurst{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;pointer-events:none;z-index:50;text-align:center}
+  #giftBurst .big{font-size:110px;animation:giftPop 1.6s ease both;filter:drop-shadow(0 10px 24px #0008)}
+  #giftBurst .who{background:#120722dd;border:1px solid #ffffff35;border-radius:999px;padding:10px 18px;font-weight:800;animation:giftPop 1.6s ease both}
+  @keyframes giftPop{0%{transform:scale(.4) translateY(30px);opacity:0}25%{transform:scale(1.15) translateY(0);opacity:1}70%{transform:scale(1);opacity:1}100%{transform:scale(1.05) translateY(-35px);opacity:0}}
   #stageVideo{width:100%;aspect-ratio:9/12;max-height:72vh;object-fit:cover;background:#000;border-radius:16px;display:block}
   #chat{height:300px;overflow:auto;background:#120722;border-radius:14px;padding:12px}
   .msg{margin:8px 0;line-height:1.35}.msg b{color:#f5c542}.sys{opacity:.75;font-style:italic}
@@ -49,6 +54,7 @@
     <div class="icon">👥 Comunidade de Fãs</div><div class="icon">🎁 Presentes e Recompensas</div>
   </div>
 </header>
+<div id="giftBurst"><div class="big" id="giftBig">🎁</div><div class="who" id="giftWho"></div></div>
 <main>
   <section class="card" id="joinCard">
     <h2>Entrar na sala</h2>
@@ -96,6 +102,7 @@
     <h3>Chat da sala</h3>
     <div id="chat"></div>
     <p class="status">Presentinhos de teste: são fictícios, valem só pontos de brincadeira. Ninguém paga e ninguém recebe dinheiro.</p>
+    <p class="status" id="giftCount">Nenhum presentinho enviado ainda nesta sala.</p>
     <div>
       <button class="gift" data-gift="🌹 Rosa">🌹 Rosa</button>
       <button class="gift" data-gift="🎤 Microfone">🎤 Microfone</button>
@@ -154,6 +161,22 @@ function cleanHandle(value, fallbackName) {
   let h = String(value || "").trim().toLowerCase().replace(/^@+/, "").replace(/[^a-z0-9._-]/g, "");
   if (!h) h = String(fallbackName || "convidado").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9._-]/g, "");
   return h || "convidado";
+}
+const giftCounts = {};
+let giftTotal = 0;
+let giftTimer = null;
+function showGift(name, gift) {
+  giftTotal += 1;
+  giftCounts[gift] = (giftCounts[gift] || 0) + 1;
+  const summary = Object.entries(giftCounts).map(([item, count]) => item + " x" + count).join(" • ");
+  $("giftCount").textContent = "Presentinhos nesta sala: " + giftTotal + " (" + summary + ")";
+  $("giftBig").textContent = gift.split(" ")[0] || "🎁";
+  $("giftWho").textContent = name + " enviou " + gift;
+  const burst = $("giftBurst");
+  burst.style.display = "flex";
+  clearTimeout(giftTimer);
+  giftTimer = setTimeout(() => { burst.style.display = "none"; }, 1650);
+  add("🎁 <b>" + esc(name) + "</b> enviou " + esc(gift));
 }
 function saveFollowing() {
   localStorage.setItem("livecantix-following", JSON.stringify(following));
@@ -554,7 +577,7 @@ $("join").onclick = () => {
         renderPeople();
       }
       if (m.type === "chat") add("<b>" + esc(m.name) + " (@" + esc(cleanHandle(m.handle, m.name)) + "):</b> " + esc(m.text));
-      if (m.type === "gift") add("🎁 <b>" + esc(m.name) + "</b> enviou " + esc(m.gift));
+      if (m.type === "gift") showGift(m.name || "Convidado", m.gift || "🎁 Presente");
       if (m.type === "join") add(esc(m.name) + " entrou na sala.", "msg sys");
       if (m.type === "live") {
         add("📡 <b>" + esc(m.name) + "</b> colocou a live na sala.");
@@ -714,11 +737,15 @@ $("send").onclick = () => {
   const v = $("text").value.trim();
   if (!v) return;
   publish({ type: "chat", text: v });
+  add("<b>" + esc(myName) + " (@" + esc(myHandle) + "):</b> " + esc(v));
   $("text").value = "";
 };
 $("text").addEventListener("keydown", e => { if (e.key === "Enter") $("send").click(); });
 document.querySelectorAll(".gift").forEach(b => {
-  b.onclick = () => publish({ type: "gift", gift: b.dataset.gift });
+  b.onclick = () => {
+    publish({ type: "gift", gift: b.dataset.gift });
+    showGift(myName || "Você", b.dataset.gift);
+  };
 });
 $("sendLink").onclick = () => {
   const v = $("liveLink").value.trim();
