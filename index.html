@@ -116,6 +116,19 @@
       <div id="fanRanking"><p class="status">Ainda ninguém mandou presentinho.</p></div>
     </div>
 
+    <div class="ranking-box" id="videosBox">
+      <h3>🎬 Vídeos dos cantores</h3>
+      <p class="status">Poste grátis pelo link: cole um vídeo seu do YouTube ou TikTok e ele aparece aqui para a comunidade assistir e curtir.</p>
+      <label>Título do vídeo</label>
+      <input type="text" id="videoTitle" placeholder="Ex.: Cantando meu refrão favorito">
+      <label>Link do YouTube ou TikTok</label>
+      <div class="row">
+        <input type="text" id="videoLink" placeholder="Cole o link do vídeo">
+        <button id="postVideo">Postar</button>
+      </div>
+      <div id="videoFeed"><p class="status">Ainda nenhum vídeo postado. Poste o primeiro!</p></div>
+    </div>
+
     <div id="externalBox"></div>
     <label>Link da live do TikTok ou YouTube (opcional)</label>
     <div class="row">
@@ -283,6 +296,57 @@ function playGiftSound(gift) {
       osc.stop(now + 0.26);
     }
   } catch (e) {}
+}
+let videoPosts = [];
+try { videoPosts = JSON.parse(localStorage.getItem("livecantix-videos") || "[]"); } catch (e) { videoPosts = []; }
+function saveVideos() { localStorage.setItem("livecantix-videos", JSON.stringify(videoPosts.slice(0, 50))); }
+function videoEmbed(url) {
+  try {
+    const u = new URL(url);
+    if (u.hostname.includes("youtube.com")) {
+      const id = u.searchParams.get("v") || (u.pathname.startsWith("/shorts/") ? u.pathname.split("/")[2] : "");
+      if (id) return '<iframe src="https://www.youtube.com/embed/' + esc(id) + '" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+    }
+    if (u.hostname.includes("youtu.be")) return '<iframe src="https://www.youtube.com/embed/' + esc(u.pathname.slice(1)) + '" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';
+    if (u.hostname.includes("tiktok.com")) {
+      const match = u.pathname.match(/\/video\/(\d+)/);
+      if (match) return '<iframe src="https://www.tiktok.com/embed/v2/' + match[1] + '" allow="encrypted-media" allowfullscreen></iframe>';
+    }
+  } catch (e) {}
+  return '<p><a style="color:#f5c542" href="' + esc(url) + '" target="_blank" rel="noopener">▶ Assistir ao vídeo</a></p>';
+}
+function renderVideos() {
+  const feed = $("videoFeed");
+  if (!feed) return;
+  feed.innerHTML = videoPosts.length ? videoPosts.map(post =>
+    '<div class="ranking-box" style="margin:12px 0"><b>' + esc(post.title || "Vídeo de cantor") + '</b>' +
+    '<p class="status">por ' + esc(post.name) + ' (@' + esc(post.handle) + ')</p>' + videoEmbed(post.url) +
+    '<div class="row" style="margin-top:8px"><button class="follow" data-like-video="' + esc(post.id) + '">❤️ Curtir (' + (post.likes || 0) + ')</button>' +
+    ((post.handle === myHandle || isOwner()) ? '<button class="follow following" data-remove-video="' + esc(post.id) + '">Remover</button>' : '') + '</div></div>'
+  ).join("") : '<p class="status">Ainda nenhum vídeo postado. Poste o primeiro!</p>';
+  feed.querySelectorAll("[data-like-video]").forEach(button => {
+    button.onclick = () => {
+      const post = videoPosts.find(v => v.id === button.dataset.likeVideo);
+      if (!post) return;
+      post.likes = (post.likes || 0) + 1;
+      saveVideos(); renderVideos();
+      publish({ type: "video-like", videoId: post.id });
+    };
+  });
+  feed.querySelectorAll("[data-remove-video]").forEach(button => {
+    button.onclick = () => {
+      if (!confirm("Remover este vídeo da janela do LiveCantix?")) return;
+      videoPosts = videoPosts.filter(v => v.id !== button.dataset.removeVideo);
+      saveVideos(); renderVideos();
+      publish({ type: "video-remove", videoId: button.dataset.removeVideo });
+    };
+  });
+}
+function addVideoPost(post) {
+  if (!post || !post.id || !post.url || videoPosts.some(v => v.id === post.id)) return;
+  videoPosts.unshift(post);
+  videoPosts = videoPosts.slice(0, 50);
+  saveVideos(); renderVideos();
 }
 const singerPoints = {};
 const fanPoints = {};
@@ -777,6 +841,7 @@ $("join").onclick = () => {
     publish({ type: "presence-request" });
     publish({ type: "queue-request" });
     publish({ type: "ranking-request" });
+    publish({ type: "videos-request" });
     if (!joinedOnce) {
       publish({ type: "join" });
       joinedOnce = true;
@@ -805,6 +870,17 @@ $("join").onclick = () => {
       if (m.type === "leave") {
         participants.delete(m.from);
         renderPeople();
+      }
+      if (m.type === "video-post") addVideoPost(m.post);
+      if (m.type === "videos-request" && videoPosts.length) publish({ type: "videos-state", posts: videoPosts });
+      if (m.type === "videos-state" && Array.isArray(m.posts)) m.posts.slice().reverse().forEach(addVideoPost);
+      if (m.type === "video-like") {
+        const post = videoPosts.find(v => v.id === m.videoId);
+        if (post) { post.likes = (post.likes || 0) + 1; saveVideos(); renderVideos(); }
+      }
+      if (m.type === "video-remove") {
+        videoPosts = videoPosts.filter(v => v.id !== m.videoId);
+        saveVideos(); renderVideos();
       }
       if (m.type === "chat") add("<b>" + esc(m.name) + " (@" + esc(cleanHandle(m.handle, m.name)) + "):</b> " + esc(m.text));
       if (m.type === "gift") showGift(m.name || "Convidado", m.gift || "🎁 Presente", m.handle, m.recipient);
@@ -986,6 +1062,21 @@ document.querySelectorAll(".gift").forEach(b => {
     showGift(myName || "Você", b.dataset.gift, myHandle, recipient);
   };
 });
+$("postVideo").onclick = () => {
+  const url = $("videoLink").value.trim();
+  const title = $("videoTitle").value.trim() || "Vídeo de cantor";
+  if (!/^https?:\/\//i.test(url) || !/(youtube\.com|youtu\.be|tiktok\.com)/i.test(url)) {
+    alert("Cole um link válido do YouTube ou do TikTok.");
+    return;
+  }
+  const post = { id: "v" + Date.now().toString(16) + Math.random().toString(16).slice(2), title, url, name: myName || "Convidado", handle: myHandle, likes: 0, at: Date.now() };
+  addVideoPost(post);
+  publish({ type: "video-post", post });
+  $("videoLink").value = "";
+  $("videoTitle").value = "";
+  add("🎬 <b>" + esc(myName) + "</b> postou um vídeo: " + esc(title));
+};
+renderVideos();
 $("sendLink").onclick = () => {
   const v = $("liveLink").value.trim();
   if (!v) return;
