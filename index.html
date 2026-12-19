@@ -81,7 +81,7 @@
     <label>Seu @ no LiveCantix</label>
     <input type="text" id="handle" placeholder="Ex.: jeffersonanjos01" autocomplete="username">
     <label>Chave Pix para gorjeta (opcional)</label>
-    <input type="text" id="pixKey" placeholder="Prefira chave aleatória, não CPF">
+    <div class="row"><input type="password" id="pixKey" placeholder="Prefira chave aleatória, não CPF" autocomplete="off"><button type="button" id="togglePix" aria-label="Mostrar ou esconder minha chave Pix" title="Mostrar ou esconder">👁️</button></div>
     <p class="status">Quando você estiver no palco cantando, quem assistir pode tocar no seu círculo/nome no ranking para ver sua chave e mandar um agrado direto para você. Gorjeta voluntária; o LiveCantix não fica com nada nesta fase.</p>
     <p class="status"><b>Todo mundo entra normal na mesma sala do LiveCantix.</b> Não precisa escolher se é público ou cantor. Quem quiser cantar entra na fila dentro da sala.</p>
     <button class="primary" id="join">Entrar na sala LiveCantix</button>
@@ -596,7 +596,7 @@ function checkQueuePromotion() {
   }
 }
 function announcePresence() {
-  publish({ type: "presence", live: !!localStream, camera: wantCamera, mic: wantMic, following: Object.keys(following), pix: myPix });
+  publish({ type: "presence", live: !!localStream, camera: wantCamera, mic: wantMic, following: Object.keys(following), pix: isSinger ? myPix : "" });
 }
 function requestViewerConnection(force = false) {
   if (isSinger || connectedToHost) return;
@@ -885,7 +885,7 @@ $("join").onclick = () => {
       if (m.type === "presence" || m.type === "join") {
         const handle = cleanHandle(m.handle, m.name);
         const wasHere = participants.has(m.from);
-        participants.set(m.from, { name: m.name || handle, handle, role: m.role || "viewer", live: !!m.live, camera: !!m.camera, mic: !!m.mic, following: Array.isArray(m.following) ? m.following : [], pix: m.pix || "", seenAt: Date.now() });
+        participants.set(m.from, { name: m.name || handle, handle, role: m.role || "viewer", live: !!m.live, camera: !!m.camera, mic: !!m.mic, following: Array.isArray(m.following) ? m.following : [], pix: (m.role === "singer" ? (m.pix || "") : ""), seenAt: Date.now() });
         if (following[handle]) {
           following[handle] = { name: m.name || handle, role: m.role || "viewer" };
           saveFollowing();
@@ -1105,6 +1105,11 @@ $("postVideo").onclick = () => {
   add("🎬 <b>" + esc(myName) + "</b> postou um vídeo: " + esc(title));
 };
 renderVideos();
+$("togglePix").onclick = () => {
+  const input = $("pixKey");
+  input.type = input.type === "password" ? "text" : "password";
+  $("togglePix").textContent = input.type === "password" ? "👁️" : "🙈";
+};
 $("copyPix").onclick = async () => {
   try { await navigator.clipboard.writeText($("pixShown").value); $("copyPix").textContent = "Copiada!"; }
   catch (e) { $("pixShown").select(); document.execCommand("copy"); $("copyPix").textContent = "Copiada!"; }
