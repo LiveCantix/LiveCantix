@@ -35,6 +35,7 @@
   .person b{display:block}.person span{display:block;font-size:13px;opacity:.82}
   .follow{background:#ff4d7e;color:#fff;padding:9px 13px;white-space:nowrap}
   .follow.following{background:#ffffff22;color:#fff}
+  #mediaControls button{flex:1}
   footer{text-align:center;opacity:.7;padding:24px;font-size:13px}
 </style>
 </head>
@@ -78,9 +79,14 @@
 
     <video id="stageVideo" autoplay playsinline controls></video>
     <p class="status" id="stageStatus">Aguardando o cantor ligar a câmera e o microfone.</p>
-    <button class="primary" id="startCamera" hidden>🎥 Ligar câmera e microfone</button>
-    <button class="secondary" id="stopCamera" hidden>Desligar câmera e microfone</button>
+    <div class="row" id="mediaControls" hidden>
+      <button class="secondary" id="toggleCamera">📷 Ligar câmera</button>
+      <button class="secondary" id="toggleMic">🎤 Ligar microfone</button>
+    </div>
+    <button class="secondary" id="leaveStage" hidden>Sair do palco e virar público</button>
     <button class="primary" id="watchButton" hidden>▶ Assistir ao cantor</button>
+    <button class="secondary" id="requestStage" hidden>🎤 Pedir para cantar nesta sala</button>
+    <div id="stageRequests"></div>
 
     <div id="externalBox"></div>
     <label>Link da live do TikTok ou YouTube (opcional)</label>
@@ -119,6 +125,8 @@ const participants = new Map();
 let following = {};
 try { following = JSON.parse(localStorage.getItem("livecantix-following") || "{}"); } catch (e) { following = {}; }
 let localStream = null, viewerPc = null, hostId = "";
+let wantCamera = false, wantMic = false;
+const stageRequests = new Map();
 const myId = "u" + Math.random().toString(16).slice(2) + Date.now().toString(16);
 const peers = new Map();
 const waitingViewers = new Set();
@@ -279,47 +287,116 @@ async function handleOffer(m) {
   publish({ type: "answer", to: hostId, sdp: pc.localDescription });
 }
 
-async function startCamera() {
-  const button = $("startCamera");
-  button.disabled = true;
-  setStage("Pedindo permissão da câmera e do microfone...");
+function updateMediaButtons() {
+  $("toggleCamera").textContent = wantCamera ? "📷 Desligar câmera" : "📷 Ligar câmera";
+  $("toggleMic").textContent = wantMic ? "🎤 Desligar microfone" : "🎤 Ligar microfone";
+}
+function updateRoleUI() {
+  $("mediaControls").hidden = !isSinger;
+  $("leaveStage").hidden = !isSinger;
+  $("watchButton").hidden = isSinger;
+  $("requestStage").hidden = isSinger;
+  if (!isSinger) {
+    stageRequests.clear();
+    renderStageRequests();
+  }
+  updateMediaButtons();
+}
+async function refreshMedia() {
+  updateMediaButtons();
+  if (!wantCamera && !wantMic) {
+    stopMedia(false);
+    setStage("Câmera e microfone desligados. Você continua no palco e pode ligar um de cada vez.");
+    return;
+  }
+  setStage("Pedindo permissão do celular...");
   try {
-    localStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 1280 } },
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: wantCamera ? { facingMode: "user", width: { ideal: 720 }, height: { ideal: 1280 } } : false,
+      audio: wantMic ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true } : false
     });
+    if (localStream) localStream.getTracks().forEach(track => track.stop());
+    localStream = stream;
     const video = $("stageVideo");
     video.srcObject = localStream;
     video.muted = true;
     await video.play().catch(() => {});
-    button.hidden = true;
-    $("stopCamera").hidden = false;
-    setStage("Sua câmera e seu microfone estão ligados. Quem entrar nesta sala poderá te ver e ouvir.");
-    publish({ type: "host-ready" });
+    const parts = [];
+    if (wantCamera) parts.push("câmera ligada");
+    if (wantMic) parts.push("microfone ligado");
+    setStage("Você está no palco com " + parts.join(" e ") + ". Quem estiver nesta sala poderá acompanhar.");
+    publish({ type: "host-ready", camera: wantCamera, mic: wantMic });
     announcePresence();
     renderPeople();
-    for (const viewerId of Array.from(waitingViewers)) {
+    const viewers = new Set([...waitingViewers, ...peers.keys()]);
+    for (const viewerId of Array.from(viewers)) {
       offerToViewer(viewerId).catch(() => {});
     }
   } catch (e) {
-    setStage("Não consegui ligar a câmera e o microfone. Confira se você aceitou a permissão do celular e tente de novo.");
-  } finally {
-    button.disabled = false;
+    wantCamera = !!(localStream && localStream.getVideoTracks().length);
+    wantMic = !!(localStream && localStream.getAudioTracks().length);
+    updateMediaButtons();
+    setStage("Não consegui ligar. Confira se você aceitou a permissão do celular e tente de novo.");
   }
 }
-
-function stopCamera() {
+function stopMedia(announce = true) {
   if (localStream) localStream.getTracks().forEach(track => track.stop());
   localStream = null;
   peers.forEach(pc => pc.close());
   peers.clear();
   $("stageVideo").srcObject = null;
-  $("startCamera").hidden = false;
-  $("stopCamera").hidden = true;
-  setStage("Câmera e microfone desligados.");
-  publish({ type: "host-stopped" });
+  if (announce) publish({ type: "host-stopped" });
   announcePresence();
   renderPeople();
+}
+function becomeSinger() {
+  isSinger = true;
+  if (viewerPc) viewerPc.close();
+  viewerPc = null;
+  $("stageVideo").srcObject = null;
+  updateRoleUI();
+  setStage("Você entrou no palco. Ligue a câmera, o microfone ou os dois, um botão de cada vez.");
+  announcePresence();
+  renderPeople();
+}
+function becomeViewer(message) {
+  wantCamera = false;
+  wantMic = false;
+  stopMedia(true);
+  isSinger = false;
+  updateRoleUI();
+  setStage(message || "Você saiu do palco e voltou para o público.");
+  announcePresence();
+  renderPeople();
+  publish({ type: "viewer-ready" });
+}
+function renderStageRequests() {
+  const box = $("stageRequests");
+  if (!isSinger || !stageRequests.size) {
+    box.innerHTML = "";
+    return;
+  }
+  box.innerHTML = "<h3>Pedidos para cantar</h3>" + Array.from(stageRequests.entries()).map(([id, person]) =>
+    '<div class="person"><div><b>' + esc(person.name) + '</b><span>@' + esc(person.handle) + ' quer entrar no palco</span></div>' +
+    '<div><button class="follow" data-accept-stage="' + esc(id) + '">Aceitar</button> ' +
+    '<button class="follow following" data-reject-stage="' + esc(id) + '">Agora não</button></div></div>'
+  ).join("");
+  box.querySelectorAll("[data-accept-stage]").forEach(button => {
+    button.onclick = () => {
+      const person = stageRequests.get(button.dataset.acceptStage);
+      publish({ type: "stage-approved", to: button.dataset.acceptStage });
+      stageRequests.clear();
+      renderStageRequests();
+      becomeViewer("Você passou o palco para " + (person ? person.name : "o próximo cantor") + ". Agora você está no público.");
+    };
+  });
+  box.querySelectorAll("[data-reject-stage]").forEach(button => {
+    button.onclick = () => {
+      publish({ type: "stage-rejected", to: button.dataset.rejectStage });
+      stageRequests.delete(button.dataset.rejectStage);
+      renderStageRequests();
+    };
+  });
 }
 
 try {
@@ -340,11 +417,10 @@ $("join").onclick = () => {
   $("joinCard").hidden = true;
   $("roomCard").hidden = false;
   $("roomTitle").textContent = "Sala de " + room;
-  $("startCamera").hidden = !isSinger;
-  $("watchButton").hidden = isSinger;
+  updateRoleUI();
   renderPeople();
   setStage(isSinger
-    ? "Você entrou como cantor. Toque em Ligar câmera e microfone quando estiver pronto."
+    ? "Você entrou como cantor. Ligue a câmera, o microfone ou os dois, um botão de cada vez."
     : "Você entrou como público. Se o cantor já estiver ao vivo, toque em Assistir ao cantor.");
 
   client = mqtt.connect("wss://test.mosquitto.org:8081/mqtt", {
@@ -391,18 +467,30 @@ $("join").onclick = () => {
         add("📡 <b>" + esc(m.name) + "</b> colocou a live na sala.");
         showExternalVideo(m.url);
       }
+      if (m.type === "stage-request" && isSinger) {
+        stageRequests.set(m.from, { name: m.name || "Convidado", handle: cleanHandle(m.handle, m.name) });
+        renderStageRequests();
+        add("🎤 <b>" + esc(m.name || "Convidado") + "</b> pediu para cantar. Aceite em Pedidos para cantar para passar o palco.");
+      }
+      if (m.type === "stage-approved" && !isSinger && m.to === myId) {
+        becomeSinger();
+        add("🎉 O cantor aceitou. Agora é sua vez no palco!");
+      }
+      if (m.type === "stage-rejected" && !isSinger && m.to === myId) {
+        setStage("O cantor não passou o palco agora. Você continua no público e pode pedir de novo depois.");
+      }
       if (m.type === "viewer-ready" && isSinger) {
         waitingViewers.add(m.from);
         if (localStream) offerToViewer(m.from).catch(() => {});
       }
       if (m.type === "host-ready" && !isSinger) {
-        setStage("O cantor ligou a câmera e o microfone. Toque em Assistir ao cantor.");
+        setStage("O cantor entrou no palco. Toque em Assistir ao cantor.");
         $("watchButton").hidden = false;
         publish({ type: "viewer-ready" });
       }
       if (m.type === "host-stopped" && !isSinger) {
         $("stageVideo").srcObject = null;
-        setStage("O cantor desligou a câmera e o microfone.");
+        setStage("O cantor saiu do palco ou desligou câmera e microfone.");
       }
       if (m.type === "offer") await handleOffer(m);
       if (m.type === "answer" && isSinger && m.to === myId) {
@@ -423,8 +511,14 @@ $("join").onclick = () => {
   });
 };
 
-$("startCamera").onclick = startCamera;
-$("stopCamera").onclick = stopCamera;
+$("toggleCamera").onclick = () => { wantCamera = !wantCamera; refreshMedia(); };
+$("toggleMic").onclick = () => { wantMic = !wantMic; refreshMedia(); };
+$("leaveStage").onclick = () => becomeViewer();
+$("requestStage").onclick = () => {
+  publish({ type: "stage-request" });
+  setStage("Pedido enviado. Se o cantor aceitar, você entra no palco sem sair da sala.");
+  add("🎤 Você pediu para cantar nesta sala.", "msg sys");
+};
 $("watchButton").onclick = () => {
   setStage("Procurando o cantor nesta sala...");
   publish({ type: "viewer-ready" });
