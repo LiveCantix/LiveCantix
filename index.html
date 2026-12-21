@@ -1283,6 +1283,33 @@ body[data-tab="inicio"] #feedCard .status{display:none}
 .live-recording-actions .primary-action{background:#f5c542;color:#24102e;border-color:#fff}
 .live-recording-actions button:disabled{opacity:.55}
 </style>
+<style id="liveWindowsFullScreenStyle">
+/* Janelinhas ocupando quase o celular todo (pedido do Jefferson, 2026-12-21):
+   1 pessoa = janela grande inteira; 2 = metade para cada uma; 3, 4... até 9
+   dividem a tela toda. Botões continuam pequenininhos nas bordas e o
+   chat/presentinhos continuam por cima, sem cobrir o centro. */
+#liveStageWrap{height:calc(100dvh - 142px);min-height:440px}
+#createLiveRoomHost #liveStageWrap{height:calc(100dvh - 118px)}
+#stageGrid{height:100%;width:100%;gap:4px}
+#stageGrid .tile{aspect-ratio:auto!important;min-height:0!important;max-height:none!important;height:100%;border-radius:14px}
+#stageGrid.count-1{grid-template-columns:1fr;grid-template-rows:1fr}
+#stageGrid.count-1 .tile{border-radius:18px}
+#stageGrid.count-2{grid-template-columns:1fr 1fr;grid-template-rows:1fr}
+#stageGrid.count-3{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+#stageGrid.count-3 .tile:first-child{grid-column:1 / -1}
+#stageGrid.count-4{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+#stageGrid.count-5{grid-template-columns:repeat(6,1fr);grid-template-rows:1fr 1fr}
+#stageGrid.count-5 .tile:nth-child(-n+2){grid-column:span 3}
+#stageGrid.count-5 .tile:nth-child(n+3){grid-column:span 2}
+#stageGrid.count-6{grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr)}
+#stageGrid.count-7,#stageGrid.count-8,#stageGrid.count-9{grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr)}
+#stageGrid.count-7 .tile:last-child{grid-column:1 / -1}
+#stageGrid.count-8 .tile:nth-child(7){grid-column:span 2}
+#stageGrid.count-7 .tile-label,#stageGrid.count-8 .tile-label,#stageGrid.count-9 .tile-label{left:4px;right:4px;bottom:4px;padding:3px 6px;font-size:10.5px}
+#stageGrid.count-7 .tile-placeholder .initial,#stageGrid.count-8 .tile-placeholder .initial,#stageGrid.count-9 .tile-placeholder .initial{width:38px;height:38px;font-size:19px}
+#stageGrid.count-7 .tile-placeholder,#stageGrid.count-8 .tile-placeholder,#stageGrid.count-9 .tile-placeholder{padding:6px;font-size:12px}
+@media (max-height:620px){#liveStageWrap{min-height:380px}}
+</style>
 </head>
 <body data-tab="entrada">
 <header aria-label="Janela de entrada do LiveCantix">
@@ -3735,15 +3762,19 @@ function renderGrid() {
     if (!ids.includes(id) && entry.stream && entry.stream.getTracks().some(t => t.readyState === "live")) ids.push(id);
   });
   if (!ids.length && hostId) ids = [hostId];
-  const displayCount = Math.min(9, Math.max(limit, ids.length));
-  const cols = displayCount === 1 ? 1 : displayCount === 2 ? 2 : displayCount === 3 ? 3 : displayCount === 4 ? 2 : 3;
-  grid.className = "stage-grid cols-" + cols;
+  // A grade cresce pelo número de pessoas nas janelinhas: 1 ocupa quase
+  // a tela toda, 2 dividem metade/metade e assim por diante até 9.
+  // Vagas livres não viram caixinhas vazias encolhendo quem está cantando.
+  const displayCount = Math.min(9, Math.max(1, ids.length));
+  const cols = displayCount === 1 ? 1 : displayCount <= 4 ? 2 : displayCount === 6 ? 2 : 3;
+  grid.className = "stage-grid cols-" + cols + " count-" + displayCount;
+  grid.dataset.count = String(displayCount);
   // remove janelinhas de quem saiu
   Array.from(tileEls.keys()).forEach(id => {
     if (!ids.includes(id)) { tileEls.get(id).root.remove(); tileEls.delete(id); }
   });
   const existingEmpty = grid.querySelectorAll(".tile-empty");
-  const wantedEmpty = Math.max(0, limit - ids.length) + (!ids.length && limit <= ids.length ? 1 : 0);
+  const wantedEmpty = ids.length ? 0 : 1;
   if (existingEmpty.length !== wantedEmpty) existingEmpty.forEach(el => el.remove());
   ids.forEach((id, index) => {
     let tile = tileEls.get(id);
@@ -3803,15 +3834,7 @@ function renderGrid() {
       };
     }
   });
-  const emptyCount = Math.max(0, limit - ids.length);
-  const currentEmpty = grid.querySelectorAll(".tile-empty").length;
-  for (let i = currentEmpty; i < emptyCount; i++) {
-    const empty = document.createElement("div");
-    empty.className = "tile tile-empty";
-    empty.textContent = "🪟 Janelinha livre — esperando alguém da fila";
-    grid.appendChild(empty);
-  }
-  if (!ids.length && !emptyCount && !grid.querySelectorAll(".tile-empty").length) {
+  if (!ids.length && !grid.querySelectorAll(".tile-empty").length) {
     const empty = document.createElement("div");
     empty.className = "tile tile-empty";
     empty.textContent = "Aguardando o cantor entrar no palco";
