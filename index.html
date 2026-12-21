@@ -1264,6 +1264,25 @@
 body[data-tab="inicio"] #feedCard .status{display:none}
 @media(max-width:420px){.bottom-nav{grid-template-columns:1fr 1fr 56px 1fr 1fr!important}.bottom-nav button{font-size:10px!important}}
 </style>
+
+<style id="liveRecordingsStyle">
+/* Gravações das lives + escolha câmera/só voz: botões pequenininhos na borda */
+#mediaControls{align-items:flex-end}
+#mediaControls .live-mode-btn,#mediaControls #liveRecordButton{width:76px;min-height:34px;padding:6px 7px;border-radius:999px;border:1px solid #ffffff55;background:rgba(13,6,28,.78);color:#fff;font-size:11.5px;font-weight:950;box-shadow:0 6px 16px #0008;backdrop-filter:blur(6px)}
+#mediaControls .live-mode-btn.selected{background:#f5c542;color:#24102e;border-color:#fff}
+#mediaControls #liveRecordButton.recording{background:#ff2b3a;color:#fff;border-color:#fff;animation:dmPulse 1s infinite}
+#liveRecordingsBox{margin:14px 0;padding:14px;border:1px solid #f5c54266;border-radius:18px;background:rgba(255,255,255,.055)}
+#liveRecordingsBox h3{margin:0 0 6px;font-size:19px}
+#liveRecordingsStatus{min-height:0}
+#liveRecordingsStatus:empty{display:none}
+.live-recording-item{margin:12px 0;padding:12px;border:1px solid #ffffff2b;border-radius:16px;background:rgba(13,6,28,.55)}
+.live-recording-item video{width:100%;max-height:420px;border-radius:14px;background:#000}
+.live-recording-meta{margin:8px 2px;font-size:13.5px;line-height:1.45;opacity:.94}
+.live-recording-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+.live-recording-actions button,.live-recording-actions a{flex:1 1 30%;min-height:42px;padding:9px 10px;border-radius:999px;border:1px solid #ffffff44;background:#ffffff18;color:#fff;font-size:13.5px;font-weight:950;text-align:center;text-decoration:none}
+.live-recording-actions .primary-action{background:#f5c542;color:#24102e;border-color:#fff}
+.live-recording-actions button:disabled{opacity:.55}
+</style>
 </head>
 <body data-tab="entrada">
 <header aria-label="Janela de entrada do LiveCantix">
@@ -1548,6 +1567,14 @@ body[data-tab="inicio"] #feedCard .status{display:none}
     <label for="appGalleryFile" class="app-gallery-open lc-gallery-label" role="button" tabindex="0">🖼️ Abrir minha galeria</label>
     <div class="row" style="margin:10px 0"><button type="button" class="secondary" data-go-tab="jogos">🎮 Jogos</button><button type="button" class="secondary" data-go-tab="entrada">🎤 Introdução</button></div>
     <p class="status" id="profileSummary">Seu cadastro, sua conta e sua monetização ficam aqui nesta janelinha, sem misturar com a live.</p>
+    <section id="liveRecordingsBox" aria-label="Gravações das lives">
+      <h3>🎬 Gravações das lives</h3>
+      <p class="status">Aqui ficam as lives que <b>você gravou neste aparelho</b>, para assistir depois, baixar ou postar no feed. Na live, quem canta fica só na janelinha e escolhe <b>📷 Câmera</b> ou <b>🎤 Só voz</b>; toque em <b>⏺ Gravar</b> para guardar a sua live aqui.</p>
+      <p class="status"><b>Teste gratuito:</b> por enquanto a gravação fica só neste celular/computador. Para todos os participantes acharem as gravações em qualquer aparelho, falta ligar o banco central de armazenamento (Supabase/armazenamento). Nada foi enviado para esse banco ainda.</p>
+      <p class="status" id="liveRecordingsStatus" role="status"></p>
+      <div id="liveRecordingsList"><p class="status">Carregando gravações deste aparelho…</p></div>
+    </section>
+
   </section>
 
   <section class="card tab-hidden" id="authCard" data-tab-view="perfil">
@@ -1727,6 +1754,7 @@ body[data-tab="inicio"] #feedCard .status{display:none}
         <button type="button" id="liveMenuFriends">👥 Pessoas e ranking</button>
         <button type="button" id="liveMenuVideos">🎬 Vídeos e feed</button>
         <button type="button" id="liveMenuProfile">👤 Perfil, carteira e Pix</button>
+        <button type="button" id="liveMenuRecordings">🎬 Gravações das lives<small>Ver, baixar ou postar no feed as lives gravadas neste aparelho</small></button>
         <button type="button" id="liveMenuExternal">🔗 Link de live do TikTok/YouTube</button>
         <button type="button" id="liveMenuEnd" class="danger" hidden>⏹️ Encerrar minha live<small>Desliga câmera e microfone</small></button>
         <button type="button" id="liveMenuLeave">🚪 Sair da live<small>Desliga câmera e microfone</small></button>
@@ -1780,9 +1808,12 @@ body[data-tab="inicio"] #feedCard .status{display:none}
         <button type="button" data-window-limit="1">1</button><button type="button" data-window-limit="2">2</button><button type="button" data-window-limit="3">3</button><button type="button" data-window-limit="4">4</button><button type="button" data-window-limit="5">5</button><button type="button" data-window-limit="6">6</button><button type="button" data-window-limit="7">7</button><button type="button" data-window-limit="8">8</button><button type="button" data-window-limit="9">9</button>
       </div>
     </div>
-    <div class="row" id="mediaControls" hidden>
+    <div class="row" id="mediaControls" hidden aria-label="Como cantar na janelinha e gravar a live">
       <button class="secondary" id="toggleCamera">📷 Ligar câmera</button>
       <button class="secondary" id="toggleMic">🎤 Ligar microfone</button>
+      <button type="button" class="live-mode-btn" id="liveModeCamera" aria-pressed="false" title="Cantar na janelinha aparecendo com a câmera">📷 Câmera</button>
+      <button type="button" class="live-mode-btn" id="liveModeVoice" aria-pressed="false" title="Cantar na janelinha só com a voz, sem aparecer">🎤 Só voz</button>
+      <button type="button" id="liveRecordButton" aria-pressed="false" title="Gravar esta live neste aparelho">⏺ Gravar</button>
     </div>
     <button class="secondary" id="leaveStage" hidden>Sair do palco e virar público</button>
     <button type="button" id="endLiveButton" hidden>⏹️ Encerrar LIVE — desligar câmera e microfone</button>
@@ -3753,8 +3784,8 @@ function renderGrid() {
     tile.initial.textContent = String(name || "?").trim().charAt(0).toUpperCase() || "?";
     tile.phName.innerHTML = "<b>" + esc(name) + "</b><br>@" + esc(handle);
     tile.phNote.textContent = id === myId
-      ? (wantMic ? "🎤 Só microfone ligado" : "Ligue a câmera ou o microfone")
-      : (person.mic ? "🎤 Só microfone ligado" : "Câmera desligada");
+      ? (wantMic ? "🎤 Só voz — câmera desligada" : "Escolha 📷 Câmera ou 🎤 Só voz")
+      : (person.mic ? "🎤 Só voz — câmera desligada" : "Câmera desligada");
     tile.label.textContent = (id === myId ? "Você • " : "") + name + " @" + handle + (person.mic || (id === myId && wantMic) ? " 🎤" : " 🔇");
     const canRemove = id !== myId && stageMembers.has(id) && (isSinger || isOwner());
     if (canRemove && !tile.removeBtn) {
@@ -3809,6 +3840,9 @@ function updateMediaButtons() {
   mic.className = wantMic ? "media-on" : "media-off";
   cam.setAttribute("aria-pressed", wantCamera ? "true" : "false");
   mic.setAttribute("aria-pressed", wantMic ? "true" : "false");
+  const modeCamera = $("liveModeCamera"), modeVoice = $("liveModeVoice");
+  if (modeCamera) { modeCamera.classList.toggle("selected", !!wantCamera); modeCamera.setAttribute("aria-pressed", wantCamera ? "true" : "false"); }
+  if (modeVoice) { const voiceOnly = !wantCamera && !!wantMic; modeVoice.classList.toggle("selected", voiceOnly); modeVoice.setAttribute("aria-pressed", voiceOnly ? "true" : "false"); }
   const menuCam = $("liveMenuCamera"), menuMic = $("liveMenuMic");
   if (menuCam) { menuCam.textContent = wantCamera ? "📷 Câmera ligada — desligar" : "📷 Ligar câmera"; menuCam.className = wantCamera ? "active" : "off"; }
   if (menuMic) { menuMic.textContent = wantMic ? "🎤 Microfone ligado — desligar" : "🎤 Ligar microfone"; menuMic.className = wantMic ? "active" : "off"; }
@@ -3830,6 +3864,7 @@ function updateRoleUI() {
 }
 async function refreshMedia() {
   if (!isSinger && !inWindow) return;
+  if (window.__lcStopLiveRecording) window.__lcStopLiveRecording("A gravação parou porque câmera/microfone mudaram. Ela ficou em Perfil → Gravações das lives.");
   updateMediaButtons();
   if (!wantCamera && !wantMic) {
     stopMedia(false);
@@ -3872,6 +3907,7 @@ async function refreshMedia() {
   }
 }
 function stopLocalTracks() {
+  if (window.__lcStopLiveRecording) window.__lcStopLiveRecording("A gravação parou e ficou em Perfil → Gravações das lives.");
   if (!localStream) return;
   localStream.getTracks().forEach(track => {
     try { track.enabled = false; } catch (e) {}
@@ -4425,6 +4461,16 @@ $("join").onclick = () => {
 
 $("toggleCamera").onclick = () => { const on = !!(localStream && localStream.getVideoTracks().some(t => t.readyState === "live" && t.enabled)); wantCamera = !on; refreshMedia(); };
 $("toggleMic").onclick = () => { const on = !!(localStream && localStream.getAudioTracks().some(t => t.readyState === "live" && t.enabled)); wantMic = !on; refreshMedia(); };
+function setLiveWindowMode(camera) {
+  if (!isSinger && !inWindow) { setStage("Suba na janelinha primeiro. Lá você escolhe 📷 Câmera ou 🎤 Só voz."); return; }
+  wantCamera = !!camera;
+  wantMic = true; // nos dois jeitos a voz sai: com câmera ou só voz
+  updateMediaButtons();
+  refreshMedia();
+  setStage(camera ? "📷 Câmera: você canta na janelinha aparecendo, com a voz ligada." : "🎤 Só voz: você canta na janelinha sem aparecer; só a sua voz sai.");
+}
+if ($("liveModeCamera")) $("liveModeCamera").onclick = () => setLiveWindowMode(true);
+if ($("liveModeVoice")) $("liveModeVoice").onclick = () => setLiveWindowMode(false);
 $("leaveStage").onclick = () => { if (isSinger) becomeViewer(); else if (inWindow) exitWindow("Você saiu da janelinha e voltou para o público."); };
 function endMyLive() {
   if (!isSinger && !inWindow) return;
@@ -4517,6 +4563,7 @@ if ($("liveMenuEffects")) $("liveMenuEffects").onclick = () => { closeLiveMenu()
 if ($("liveMenuFriends")) $("liveMenuFriends").onclick = () => { closeLiveMenu(); if (window.__lcShowTab) window.__lcShowTab("amigos"); };
 if ($("liveMenuVideos")) $("liveMenuVideos").onclick = () => { closeLiveMenu(); if (window.__lcShowTab) window.__lcShowTab("inicio"); };
 if ($("liveMenuProfile")) $("liveMenuProfile").onclick = () => { closeLiveMenu(); if (window.__lcShowTab) window.__lcShowTab("perfil"); };
+if ($("liveMenuRecordings")) $("liveMenuRecordings").onclick = () => { closeLiveMenu(); if (window.__lcShowTab) window.__lcShowTab("perfil", false); if (window.__lcRenderLiveRecordings) window.__lcRenderLiveRecordings(); setTimeout(() => { const box = $("liveRecordingsBox"); if (box) box.scrollIntoView({ behavior: "smooth", block: "start" }); }, 80); };
 if ($("liveMenuExternal")) $("liveMenuExternal").onclick = () => {
   closeLiveMenu();
   const more = $("liveMore"); if (more) { more.open = true; more.scrollIntoView({ behavior: "smooth", block: "center" }); }
@@ -8538,6 +8585,395 @@ const LIVECANTIX_SUPABASE = { url: "", anonPublicKey: "" };
     if(cam&&cam.getAttribute("aria-pressed")!=="true")cam.click();
     status("Câmera do dispositivo: toque em Permitir se o celular pedir.");
   };
+})();
+</script>
+
+<script>
+// ===== Gravações das lives (teste gratuito, neste aparelho) =====
+// Grava as janelinhas que esta pessoa está vendo/ouvindo (canvas + vozes),
+// guarda no IndexedDB deste aparelho e lista em Perfil → Gravações das lives.
+// Banco central para todos em qualquer aparelho exige Supabase/armazenamento.
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var MAX_SECONDS = 600; // 10 minutos por gravação no teste
+  var recorder = null, chunks = [], startedAt = 0, timer = null, drawRaf = 0;
+  var canvas = null, audioCtx = null, audioDest = null, audioSources = [], recordStream = null;
+  var stopReason = "", saving = false, recordingMode = "camera";
+  var objectUrls = new Map();
+
+  function escHtml(v) {
+    return String(v || "").replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function identity() {
+    var name = "", handle = "";
+    try { name = myName || ""; handle = myHandle || ""; } catch (e) {}
+    if (!name && $("name")) name = $("name").value.trim();
+    if (!handle && $("handle")) handle = $("handle").value.trim().replace(/^@+/, "");
+    return { name: name || "Convidado", handle: handle || "convidado" };
+  }
+  function isPublisher() {
+    try { return !!(isSinger || inWindow); } catch (e) { return false; }
+  }
+  function setLiveStatus(text) {
+    try { if (typeof setStage === "function") setStage(text); } catch (e) {}
+    var el = $("liveRecordingsStatus"); if (el) el.textContent = text;
+  }
+  function fmtDuration(sec) {
+    sec = Math.max(0, Math.round(sec || 0));
+    return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+  }
+  function fmtSize(bytes) {
+    if (!bytes) return "0 MB";
+    return (bytes / 1024 / 1024).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1).replace(".", ",") + " MB";
+  }
+  function fmtDate(at) {
+    try { return new Date(at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); }
+    catch (e) { return ""; }
+  }
+  function extFor(mime) {
+    if (/mp4/i.test(mime || "")) return "mp4";
+    if (/quicktime/i.test(mime || "")) return "mov";
+    return "webm";
+  }
+
+  function db() {
+    return new Promise(function (resolve, reject) {
+      if (!("indexedDB" in window)) return reject(new Error("sem IndexedDB"));
+      var req = indexedDB.open("livecantix-live-recordings", 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore("recordings", { keyPath: "id" }); };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+  }
+  function tx(mode, fn) {
+    return db().then(function (d) {
+      return new Promise(function (resolve, reject) {
+        var t = d.transaction("recordings", mode);
+        var req = fn(t.objectStore("recordings"));
+        t.oncomplete = function () { d.close(); resolve(req && req.result); };
+        t.onerror = function () { d.close(); reject(t.error); };
+        t.onabort = function () { d.close(); reject(t.error || new Error("gravação abortada")); };
+      });
+    });
+  }
+  function saveRecording(row) { return tx("readwrite", function (st) { return st.put(row); }); }
+  function deleteRecording(id) { return tx("readwrite", function (st) { return st.delete(id); }); }
+  function loadRecordings() {
+    return tx("readonly", function (st) { return st.getAll(); }).then(function (rows) {
+      return (rows || []).filter(function (r) { return r && r.blob; }).sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    });
+  }
+
+  function updateRecordButton() {
+    var btn = $("liveRecordButton"); if (!btn) return;
+    var recording = !!(recorder && recorder.state === "recording");
+    btn.classList.toggle("recording", recording);
+    btn.setAttribute("aria-pressed", recording ? "true" : "false");
+    btn.textContent = recording ? "⏹ " + fmtDuration((Date.now() - startedAt) / 1000) : "⏺ Gravar";
+    btn.title = recording ? "Parar e guardar a gravação em Perfil → Gravações das lives" : "Gravar esta live neste aparelho (até 10 minutos no teste)";
+  }
+
+  function drawCover(ctx, video, x, y, w, h) {
+    var vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return false;
+    var scale = Math.max(w / vw, h / vh);
+    var dw = vw * scale, dh = vh * scale;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.drawImage(video, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    ctx.restore();
+    return true;
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function drawFrame() {
+    if (!canvas || !recorder || recorder.state !== "recording") return;
+    var ctx = canvas.getContext("2d");
+    var W = canvas.width, H = canvas.height;
+    var grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, "#2a1052"); grad.addColorStop(1, "#0d061c");
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#f5c542";
+    ctx.font = "900 34px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("LiveCantix", W / 2, 52);
+    ctx.fillStyle = "#ffffffcc";
+    ctx.font = "700 20px system-ui, sans-serif";
+    ctx.fillText("🔴 Gravando a live • " + fmtDuration((Date.now() - startedAt) / 1000), W / 2, 84);
+
+    var tiles = Array.prototype.slice.call(document.querySelectorAll("#stageGrid .tile"));
+    if (!tiles.length) tiles = [];
+    var count = Math.max(1, Math.min(9, tiles.length || 1));
+    var cols = count === 1 ? 1 : count === 2 ? 2 : count === 3 ? 3 : count === 4 ? 2 : 3;
+    var rows = Math.ceil(count / cols);
+    var top = 104, gap = 10, side = 14;
+    var cellW = (W - side * 2 - gap * (cols - 1)) / cols;
+    var cellH = (H - top - 22 - gap * (rows - 1)) / rows;
+    for (var i = 0; i < count; i++) {
+      var x = side + (i % cols) * (cellW + gap);
+      var y = top + Math.floor(i / cols) * (cellH + gap);
+      ctx.save();
+      roundRect(ctx, x, y, cellW, cellH, 22); ctx.clip();
+      ctx.fillStyle = "#1b0b36"; ctx.fillRect(x, y, cellW, cellH);
+      var tile = tiles[i];
+      var video = tile ? tile.querySelector("video") : null;
+      var placeholder = tile ? tile.querySelector(".tile-placeholder") : null;
+      var showPlaceholder = !video || !video.videoWidth || (placeholder && placeholder.style.display !== "none");
+      if (!showPlaceholder) {
+        drawCover(ctx, video, x, y, cellW, cellH);
+      } else {
+        var initial = tile && tile.querySelector(".initial") ? tile.querySelector(".initial").textContent : "🎤";
+        var phName = tile && tile.querySelector(".ph-name") ? tile.querySelector(".ph-name").innerText.replace(/\s+/g, " ").trim() : "Janelinha livre";
+        var phNote = tile && tile.querySelector(".ph-note") ? tile.querySelector(".ph-note").textContent : "";
+        if (tile && tile.classList.contains("tile-empty")) { initial = "🪟"; phName = "Janelinha livre"; phNote = "Esperando alguém subir"; }
+        ctx.fillStyle = "#f5c542";
+        ctx.beginPath(); ctx.arc(x + cellW / 2, y + cellH / 2 - 44, Math.min(58, cellW * 0.22), 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#24102e";
+        ctx.font = "950 " + Math.min(54, cellW * 0.2) + "px system-ui, sans-serif";
+        ctx.fillText(initial || "🎤", x + cellW / 2, y + cellH / 2 - 24);
+        ctx.fillStyle = "#fff";
+        ctx.font = "900 " + Math.min(27, Math.max(17, cellW * 0.075)) + "px system-ui, sans-serif";
+        ctx.fillText(phName.slice(0, 42), x + cellW / 2, y + cellH / 2 + 42, cellW - 24);
+        ctx.fillStyle = "#ffffffcc";
+        ctx.font = "700 " + Math.min(21, Math.max(14, cellW * 0.055)) + "px system-ui, sans-serif";
+        ctx.fillText(phNote.slice(0, 48), x + cellW / 2, y + cellH / 2 + 74, cellW - 24);
+      }
+      var label = tile && tile.querySelector(".tile-label") ? tile.querySelector(".tile-label").textContent : "";
+      if (label) {
+        ctx.fillStyle = "rgba(13,6,28,.72)";
+        ctx.fillRect(x, y + cellH - 42, cellW, 42);
+        ctx.fillStyle = "#fff";
+        ctx.font = "800 18px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(label.slice(0, 52), x + 12, y + cellH - 15, cellW - 24);
+        ctx.textAlign = "center";
+      }
+      ctx.restore();
+      ctx.strokeStyle = "rgba(245,197,66,.65)"; ctx.lineWidth = 2;
+      roundRect(ctx, x + 1, y + 1, cellW - 2, cellH - 2, 22); ctx.stroke();
+    }
+    drawRaf = requestAnimationFrame(drawFrame);
+  }
+
+  function cleanupRecordingGraph() {
+    if (drawRaf) cancelAnimationFrame(drawRaf);
+    drawRaf = 0;
+    if (timer) clearInterval(timer);
+    timer = null;
+    audioSources.forEach(function (src) { try { src.disconnect(); } catch (e) {} });
+    audioSources = [];
+    if (audioCtx) { try { audioCtx.close(); } catch (e) {} }
+    audioCtx = null; audioDest = null;
+    if (recordStream) recordStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) {} });
+    recordStream = null; canvas = null;
+  }
+
+  async function finishRecording() {
+    var duration = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+    var mime = (recorder && recorder.mimeType) || "video/webm";
+    var blob = new Blob(chunks, { type: mime });
+    var reason = stopReason;
+    recorder = null; chunks = []; stopReason = "";
+    cleanupRecordingGraph();
+    updateRecordButton();
+    if (!blob.size) {
+      setLiveStatus("A gravação ficou vazia e não foi guardada. Confira câmera/microfone e tente de novo.");
+      return;
+    }
+    var me = identity();
+    var mode = recordingMode;
+    var row = {
+      id: "live" + Date.now().toString(16) + Math.random().toString(16).slice(2),
+      title: "Live gravada — " + me.name,
+      name: me.name, handle: me.handle, at: Date.now(), duration: duration,
+      mime: mime, size: blob.size, mode: mode, blob: blob, postedPostId: ""
+    };
+    saving = true;
+    try {
+      await saveRecording(row);
+      setLiveStatus(reason || "✅ Live gravada e guardada em Perfil → Gravações das lives, neste aparelho.");
+    } catch (e) {
+      setLiveStatus("Não consegui guardar a gravação neste aparelho (pode faltar espaço). Baixe as gravações antigas e apague para liberar espaço.");
+    } finally {
+      saving = false;
+      renderRecordings();
+    }
+  }
+
+  function stopRecording(reason) {
+    if (!recorder || recorder.state !== "recording") return false;
+    stopReason = reason || "";
+    try { recorder.stop(); } catch (e) { cleanupRecordingGraph(); recorder = null; updateRecordButton(); }
+    return true;
+  }
+  window.__lcStopLiveRecording = stopRecording;
+
+  function startRecording() {
+    if (saving) { setLiveStatus("Guardando a gravação anterior… espere um instante."); return; }
+    if (!isPublisher()) { setLiveStatus("Suba na janelinha primeiro para gravar a sua live. Lá você escolhe 📷 Câmera ou 🎤 Só voz."); return; }
+    var hasLocal = false;
+    try { hasLocal = !!(localStream && localStream.getTracks().some(function (t) { return t.readyState === "live"; })); } catch (e) {}
+    if (!hasLocal) { setLiveStatus("Ligue 📷 Câmera ou 🎤 Só voz primeiro; depois toque em ⏺ Gravar."); return; }
+    if (!("MediaRecorder" in window)) { setLiveStatus("Este navegador não grava aqui. Abra livecantix.com.br no Chrome para gravar a live."); return; }
+
+    canvas = document.createElement("canvas");
+    canvas.width = 720; canvas.height = 1280;
+    if (!canvas.captureStream) { setLiveStatus("Este navegador não grava a tela da live aqui. Abra livecantix.com.br no Chrome."); canvas = null; return; }
+    recordStream = canvas.captureStream(24);
+
+    // Mistura a minha voz com as vozes das outras janelinhas que chegam aqui.
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        audioCtx = new AC();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        audioDest = audioCtx.createMediaStreamDestination();
+        var streams = [];
+        try { if (localStream) streams.push(localStream); } catch (e) {}
+        try {
+          recvPeers.forEach(function (entry) { if (entry && entry.stream) streams.push(entry.stream); });
+        } catch (e) {}
+        streams.forEach(function (stream) {
+          if (!stream.getAudioTracks || !stream.getAudioTracks().length) return;
+          try {
+            var src = audioCtx.createMediaStreamSource(stream);
+            src.connect(audioDest);
+            audioSources.push(src);
+          } catch (e) {}
+        });
+        audioDest.stream.getAudioTracks().forEach(function (t) { recordStream.addTrack(t); });
+      }
+    } catch (e) { /* sem mistura de áudio: grava a imagem/janelinhas */ }
+
+    var mime = ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
+      .find(function (type) { try { return MediaRecorder.isTypeSupported(type); } catch (e) { return false; } });
+    chunks = []; startedAt = Date.now(); stopReason = ""; try { recordingMode = wantCamera ? "camera" : "voz"; } catch (e) { recordingMode = "camera"; }
+    try {
+      recorder = new MediaRecorder(recordStream, mime ? { mimeType: mime, videoBitsPerSecond: 900000, audioBitsPerSecond: 64000 } : { videoBitsPerSecond: 900000, audioBitsPerSecond: 64000 });
+    } catch (e) {
+      cleanupRecordingGraph();
+      setLiveStatus("Não consegui começar a gravação neste navegador. Abra livecantix.com.br no Chrome e tente de novo.");
+      return;
+    }
+    recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = finishRecording;
+    recorder.onerror = function () { setLiveStatus("A gravação parou por um erro do navegador. O que deu para guardar fica em Perfil → Gravações das lives."); };
+    recorder.start(500);
+    drawFrame();
+    updateRecordButton();
+    timer = setInterval(function () {
+      updateRecordButton();
+      if ((Date.now() - startedAt) / 1000 >= MAX_SECONDS) {
+        stopRecording("A gravação chegou a 10 minutos (limite do teste) e ficou em Perfil → Gravações das lives.");
+      }
+    }, 500);
+    setLiveStatus("🔴 Gravando esta live neste aparelho (até 10 minutos). Toque em ⏹ para parar e guardar em Perfil → Gravações das lives.");
+    try {
+      if (typeof publish === "function") publish({ type: "chat", text: "🔴 Comecei a gravar esta live neste aparelho." });
+      if (typeof add === "function") add("🔴 Você começou a gravar esta live neste aparelho.", "msg sys");
+    } catch (e) {}
+  }
+
+  async function postRecording(row, button) {
+    if (row.postedPostId) return;
+    button.disabled = true;
+    button.textContent = "Postando…";
+    var post = {
+      id: "v" + Date.now().toString(16) + Math.random().toString(16).slice(2),
+      title: row.title || "Live gravada no LiveCantix",
+      url: URL.createObjectURL(row.blob),
+      name: row.name, handle: row.handle, likes: 0, at: Date.now(), localOnly: true
+    };
+    try {
+      if (window.__lcSaveLocalVideo) await window.__lcSaveLocalVideo(post, row.blob);
+      if (typeof addVideoPost === "function") addVideoPost(post);
+      else if (typeof videoPosts !== "undefined") { videoPosts.unshift(post); if (typeof renderVideos === "function") renderVideos(); }
+      row.postedPostId = post.id;
+      await saveRecording(row);
+      setLiveStatus("✅ Gravação postada no feed/perfil neste aparelho. Para todo mundo em qualquer aparelho, falta o banco central.");
+    } catch (e) {
+      button.disabled = false;
+      button.textContent = "📣 Postar no feed";
+      setLiveStatus("Não consegui postar a gravação agora. Ela continua guardada aqui; tente baixar ou postar de novo.");
+      return;
+    }
+    renderRecordings();
+  }
+
+  async function renderRecordings() {
+    var list = $("liveRecordingsList");
+    if (!list) return;
+    var rows;
+    try { rows = await loadRecordings(); }
+    catch (e) {
+      list.innerHTML = '<p class="status">Este navegador não deixou guardar gravações aqui. Abra livecantix.com.br no Chrome para gravar e achar depois.</p>';
+      return;
+    }
+    objectUrls.forEach(function (url) { try { URL.revokeObjectURL(url); } catch (e) {} });
+    objectUrls.clear();
+    if (!rows.length) {
+      list.innerHTML = '<p class="status">Ainda nenhuma live gravada neste aparelho. Entre numa janelinha, escolha 📷 Câmera ou 🎤 Só voz e toque em <b>⏺ Gravar</b>.</p>';
+      return;
+    }
+    list.innerHTML = rows.map(function (row) {
+      var url = URL.createObjectURL(row.blob);
+      objectUrls.set(row.id, url);
+      var file = "livecantix-live-" + new Date(row.at || Date.now()).toISOString().slice(0, 19).replace(/[:T]/g, "-") + "." + extFor(row.mime || row.blob.type);
+      return '<article class="live-recording-item" data-recording-id="' + escHtml(row.id) + '">' +
+        '<video controls playsinline preload="metadata" src="' + url + '"></video>' +
+        '<p class="live-recording-meta"><b>' + escHtml(row.title || "Live gravada") + '</b><br>' +
+        escHtml(fmtDate(row.at)) + ' • ' + fmtDuration(row.duration) + ' • ' + fmtSize(row.size || row.blob.size) +
+        ' • ' + (row.mode === "voz" ? "🎤 Só voz" : "📷 Com câmera") + '<br>por ' + escHtml(row.name || "") + ' (@' + escHtml(row.handle || "") + ')</p>' +
+        '<div class="live-recording-actions">' +
+          '<a href="' + url + '" download="' + escHtml(file) + '">⬇️ Baixar</a>' +
+          '<button type="button" class="primary-action" data-recording-post="' + escHtml(row.id) + '"' + (row.postedPostId ? ' disabled' : '') + '>' + (row.postedPostId ? 'Postado ✓' : '📣 Postar no feed') + '</button>' +
+          '<button type="button" data-recording-delete="' + escHtml(row.id) + '">🗑️ Apagar</button>' +
+        '</div></article>';
+    }).join("");
+    list.querySelectorAll("[data-recording-post]").forEach(function (button) {
+      button.onclick = function () {
+        var row = rows.find(function (r) { return r.id === button.dataset.recordingPost; });
+        if (row) postRecording(row, button);
+      };
+    });
+    list.querySelectorAll("[data-recording-delete]").forEach(function (button) {
+      button.onclick = async function () {
+        if (!confirm("Apagar esta gravação deste aparelho? Depois de apagar, ela não volta.")) return;
+        button.disabled = true;
+        try {
+          await deleteRecording(button.dataset.recordingDelete);
+          setLiveStatus("Gravação apagada deste aparelho.");
+        } catch (e) {
+          setLiveStatus("Não consegui apagar agora. Tente de novo.");
+        }
+        renderRecordings();
+      };
+    });
+  }
+  window.__lcRenderLiveRecordings = renderRecordings;
+
+  var recordButton = $("liveRecordButton");
+  if (recordButton) recordButton.onclick = function () {
+    if (recorder && recorder.state === "recording") stopRecording("");
+    else startRecording();
+  };
+  document.addEventListener("click", function (e) {
+    var nav = e.target && e.target.closest ? e.target.closest('[data-nav-tab="perfil"], [data-go-tab="perfil"]') : null;
+    if (nav) setTimeout(renderRecordings, 60);
+  }, true);
+  window.addEventListener("beforeunload", function () { stopRecording(""); });
+  renderRecordings();
+  updateRecordButton();
 })();
 </script>
 </body>
