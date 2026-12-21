@@ -34,14 +34,20 @@
   .confetti{position:absolute;top:-40px;font-size:34px;animation:confettiFall 3.4s ease-in both}
   @keyframes confettiFall{0%{transform:translateY(0) rotate(0);opacity:1}100%{transform:translateY(110vh) rotate(720deg);opacity:.9}}
   @keyframes giftPop{0%{transform:scale(.4) translateY(30px) rotate(-8deg);opacity:0}20%{transform:scale(1.25) translateY(0) rotate(6deg);opacity:1}35%{transform:scale(1.05) rotate(-5deg)}50%{transform:scale(1.2) rotate(5deg)}65%{transform:scale(1.05) rotate(-3deg)}80%{transform:scale(1.12);opacity:1}100%{transform:scale(1.05) translateY(-35px);opacity:0}}
-  #stageVideo{width:100%;aspect-ratio:9/12;max-height:72vh;object-fit:cover;background:#000;border-radius:16px;display:block}
+  #stageVideo{width:100%;aspect-ratio:3/4;max-height:72vh;object-fit:cover;object-position:50% 35%;background:#000;border-radius:16px;display:block}
   .stage-grid{display:grid;gap:8px;width:100%}
   .stage-grid.cols-1{grid-template-columns:1fr}
   .stage-grid.cols-2{grid-template-columns:1fr 1fr}
   .stage-grid.cols-3{grid-template-columns:1fr 1fr 1fr}
   .tile{position:relative;background:#000;border-radius:16px;overflow:hidden;aspect-ratio:3/4;min-height:120px}
   .stage-grid.cols-1 .tile{aspect-ratio:9/12;max-height:72vh}
-  .tile video{width:100%;height:100%;object-fit:cover;display:block;background:#000}
+  .tile video{width:100%;height:100%;object-fit:cover;object-position:50% 35%;display:block;background:#000}
+  /* Prévia local como espelho: a pessoa se vê de frente, como no espelho.
+     O vídeo que os outros veem NÃO é espelhado. */
+  .tile video[data-local="1"]{transform:scaleX(-1)}
+  /* Se a câmera entregar imagem deitada (mais larga que alta), mostra a
+     imagem inteira sem cortar os lados — senão a pessoa fica "de lado"/cortada. */
+  .tile video.fit-contain{object-fit:contain;object-position:50% 50%}
   .tile-label{position:absolute;left:8px;bottom:8px;right:8px;background:#120722cc;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
   .tile-placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:12px;background:linear-gradient(160deg,#2a1450,#170b2e)}
   .tile-placeholder .initial{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;background:linear-gradient(145deg,#7b2ff7,#ff4d7e)}
@@ -972,6 +978,14 @@ function exitWindow(message, opts = {}) {
   }
   requestViewerConnection(true);
 }
+// Enquadramento frontal: se a câmera entregar imagem deitada (larga),
+// mostra inteira (contain) para não cortar os lados da pessoa; se entregar
+// em pé, preenche a janelinha (cover) com o rosto na parte de cima do quadro.
+function fitTileVideo(video) {
+  if (!video || !video.videoWidth || !video.videoHeight) return;
+  const landscape = video.videoWidth > video.videoHeight * 1.05;
+  video.classList.toggle("fit-contain", landscape);
+}
 function renderGrid() {
   const grid = $("stageGrid");
   if (!grid) return;
@@ -1001,6 +1015,8 @@ function renderGrid() {
       tile = { root, video: root.querySelector("video"), placeholder: root.querySelector(".tile-placeholder"),
         initial: root.querySelector(".initial"), phName: root.querySelector(".ph-name"),
         phNote: root.querySelector(".ph-note"), label: root.querySelector(".tile-label"), removeBtn: null };
+      tile.video.addEventListener("loadedmetadata", () => fitTileVideo(tile.video));
+      tile.video.addEventListener("resize", () => fitTileVideo(tile.video));
       tileEls.set(id, tile);
     }
     if (grid.children[index] !== tile.root) grid.insertBefore(tile.root, grid.children[index] || null); // ordem sem recriar/mexer no vídeo
@@ -1013,6 +1029,7 @@ function renderGrid() {
     const cameraOn = !!videoTrack && (id === myId ? wantCamera : person.camera !== false);
     if (tile.video.srcObject !== stream) tile.video.srcObject = stream;
     tile.video.dataset.local = id === myId ? "1" : "";
+    fitTileVideo(tile.video);
     tile.video.muted = id === myId ? true : !soundUnlocked;
     if (stream) tile.video.play().catch(() => {});
     tile.placeholder.style.display = cameraOn ? "none" : "flex";
@@ -1092,7 +1109,9 @@ async function refreshMedia() {
   setStage("Pedindo permissão do celular...");
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: wantCamera ? { facingMode: "user", width: { ideal: effectiveWindowLimit() > 4 ? 360 : 540 }, height: { ideal: effectiveWindowLimit() > 4 ? 640 : 960 }, frameRate: { ideal: 24, max: 30 } } : false,
+      // Enquadramento de frente (retrato 3:4, igual à janelinha): rosto e
+      // tronco bem no quadro, sem o corte forte nas laterais do 9:16.
+      video: wantCamera ? { facingMode: "user", aspectRatio: { ideal: 0.75 }, width: { ideal: effectiveWindowLimit() > 4 ? 480 : 720 }, height: { ideal: effectiveWindowLimit() > 4 ? 640 : 960 }, frameRate: { ideal: 24, max: 30 } } : false,
       audio: wantMic ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true } : false
     });
     if (localStream) localStream.getTracks().forEach(track => track.stop());
