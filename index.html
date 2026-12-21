@@ -162,6 +162,42 @@
   .split-singer{background:#22c55e}
   .split-platform{background:#7b2ff7}
   .fake-pix{font-family:ui-monospace,Menlo,Consolas,monospace;word-break:break-all;background:#120722;border:1px dashed #f5c54288;border-radius:12px;padding:12px;margin:10px 0;font-size:13px}
+
+  /* ===== Navegação por janelinhas/abas + círculos de pessoas ===== */
+  body{padding-bottom:calc(82px + env(safe-area-inset-bottom))}
+  .tab-hidden{display:none!important}
+  .people-strip-wrap{max-width:760px;margin:16px auto 2px;text-align:left}
+  .people-strip-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 4px}
+  .people-strip-head b{font-size:16px}.people-strip-head span{font-size:12px;opacity:.82}
+  .people-strip{display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;padding:10px 4px 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+  .people-strip::-webkit-scrollbar{display:none}
+  .story-person{flex:0 0 76px;width:76px;padding:0;background:transparent;color:#fff;text-align:center;border-radius:16px;scroll-snap-align:start}
+  .story-ring{position:relative;width:66px;height:66px;margin:0 auto 6px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:27px;font-weight:900;background:linear-gradient(145deg,#7b2ff7,#ff4d7e);border:3px solid #ffffff38}
+  .story-person.online .story-ring{border-color:#ff2b3a;box-shadow:0 0 0 3px #ff2b3a55,0 0 18px #ff2b3a66}
+  .story-person.offline{opacity:.58;filter:grayscale(.75)}
+  .story-person.offline .story-ring{border-color:#ffffff2b;box-shadow:none}
+  .story-person.create .story-ring{background:#ffffff18;border-style:dashed}
+  .story-plus{position:absolute;right:-2px;bottom:-2px;width:24px;height:24px;border-radius:50%;background:#25d0ee;color:#07131a;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1;border:3px solid #170b2e}
+  .story-dot{position:absolute;right:1px;bottom:3px;width:16px;height:16px;border-radius:50%;background:#22c55e;border:3px solid #170b2e}
+  .story-name{display:block;font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .story-state{display:block;font-size:11px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .people-strip-status{min-height:18px;margin:0 4px;font-size:12px;opacity:.88}
+  .bottom-nav{position:fixed;left:0;right:0;bottom:0;z-index:70;display:grid;grid-template-columns:1fr 1fr 76px 1fr 1fr;align-items:end;gap:2px;padding:7px 8px calc(7px + env(safe-area-inset-bottom));background:#0d061cf2;border-top:1px solid #ffffff2b;backdrop-filter:blur(14px);box-shadow:0 -10px 30px #0008}
+  .bottom-nav button{background:transparent;color:#ffffffb8;border-radius:14px;padding:6px 2px 4px;font-size:12px;line-height:1.15}
+  .bottom-nav button .nav-icon{display:block;font-size:24px;line-height:1.05}
+  .bottom-nav button.active{color:#ffd60a;background:#ffffff12}
+  .bottom-nav .nav-create{width:62px;height:50px;margin:0 auto 3px;padding:0;border-radius:16px;background:linear-gradient(90deg,#25d0ee 0 18%,#fff 18% 82%,#ff2b5c 82%);color:#111;font-size:34px;line-height:1;box-shadow:0 6px 18px #0009}
+  .friend-row{display:flex;align-items:center;gap:12px;background:#12072299;border:1px solid #ffffff1f;border-radius:16px;padding:11px 12px;margin:8px 0}
+  .friend-avatar{position:relative;flex:0 0 56px;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:23px;font-weight:900;background:linear-gradient(145deg,#7b2ff7,#ff4d7e);border:3px solid #ffffff30}
+  .friend-row.online .friend-avatar{border-color:#ff2b3a;box-shadow:0 0 0 3px #ff2b3a44}
+  .friend-row.offline{opacity:.72}.friend-row.offline .friend-avatar{filter:grayscale(.75)}
+  .friend-info{flex:1;min-width:0}.friend-info b,.friend-info span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.friend-info span{font-size:12px;opacity:.84}
+  .friend-actions{display:flex;flex-direction:column;gap:6px}.friend-actions button{padding:8px 11px;font-size:13px}
+  .message-item{background:#12072299;border:1px solid #ffffff1f;border-radius:14px;padding:11px 12px;margin:8px 0;line-height:1.45}
+  .message-item b{color:#f5c542}.message-item span{display:block;font-size:12px;opacity:.76;margin-top:3px}
+  textarea{width:100%;min-height:92px;padding:13px;border-radius:12px;border:1px solid #ffffff33;background:#170b2e;color:#fff;font:inherit;resize:vertical}
+  @media (max-width:420px){.bottom-nav{grid-template-columns:1fr 1fr 68px 1fr 1fr}.bottom-nav button{font-size:11px}.bottom-nav .nav-create{width:56px}}
+
 </style>
 </head>
 <body>
@@ -177,6 +213,12 @@
     <div><b>Jefferson Anjos 01</b><span>@jeffersonanjos01</span><small>Primeiro cantor da casa</small></div>
     <button type="button" class="share-box" id="shareButton" aria-label="Compartilhar o LiveCantix"><span><span class="share-arrow">↗</span> Compartilhar</span><span class="share-status" id="shareStatus">Convidar amigos</span></button>
     <button type="button" class="subscribe-box" id="subscribeButton" aria-label="Inscrever-se em Jefferson Anjos 01"><span class="subscribe-status"><svg width="25" height="25" viewBox="0 0 24 24" fill="#000" aria-hidden="true"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5S10.5 3.17 10.5 4v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><span id="subscribeStatus">Inscreva-se</span></span><span class="subscriber-count" id="subscriberCount">0 inscritos</span></button>
+  </div>
+
+  <div class="people-strip-wrap" aria-label="Pessoas do LiveCantix">
+    <div class="people-strip-head"><b>👥 Pessoas</b><span>anel vermelho = online • deslize para o lado →</span></div>
+    <div class="people-strip" id="peopleStrip" aria-live="polite"></div>
+    <p class="people-strip-status" id="peopleStripStatus">Toque numa pessoa para ir para a sala. Quem está apagado não está online agora.</p>
   </div>
 </header>
 <div id="giftBurst"><div class="big" id="giftBig">🎁</div><div class="who" id="giftWho"></div></div>
@@ -202,8 +244,8 @@
   </section>
 
   <section class="feed-panel" id="feedPostPanel" hidden aria-label="Postar vídeo no feed">
-    <div class="feed-panel-head"><h3>🎬 Postar no feed</h3><button type="button" id="feedPostClose">Fechar</button></div>
-    <p class="status"><b>Teste gratuito:</b> cole o link de um vídeo seu do <b>YouTube ou TikTok</b> — engraçado, cantando ou da sua vida — e ele entra no feed para todo mundo deslizar e assistir. Enviar o arquivo direto do celular vem depois, com o banco de dados/armazenamento.</p>
+    <div class="feed-panel-head"><h3>＋ Postar vídeo ou foto</h3><button type="button" id="feedPostClose">Fechar</button></div>
+    <p class="status"><b>Teste gratuito:</b> cole o link de um vídeo seu do <b>YouTube ou TikTok</b> — engraçado, cantando ou da sua vida — e ele entra no feed para todo mundo deslizar e assistir. Gravar e enviar vídeo ou foto direto do celular vem depois, com o banco de dados/armazenamento; por enquanto, o + posta pelo link.</p>
     <label>Seu nome</label>
     <input type="text" id="feedPostName" placeholder="Ex.: Maria Silva" autocomplete="name">
     <label>Seu @ no LiveCantix</label>
@@ -218,14 +260,14 @@
 </div>
 <main>
 
-  <section class="card" id="feedCard">
+  <section class="card" id="feedCard" data-tab-view="inicio">
     <h2>🎬 Feed de vídeos <span class="badge">TESTE GRÁTIS</span></h2>
     <p class="status"><b>Vídeo engraçado, cantando, da vida da pessoa — um depois do outro.</b> Abra o feed, deslize para cima e o próximo vídeo aparece. Dá para curtir, comentar, seguir o cantor e entrar na sala ao vivo.</p>
     <button class="primary" type="button" data-open-feed>▶ Abrir o feed de vídeos</button>
     <p class="status">Nesta fase gratuita, postar é pelo <b>link do YouTube ou TikTok</b>. Enviar o vídeo direto do celular vem depois, junto com o banco de dados/armazenamento.</p>
   </section>
 
-  <section class="card" id="authCard">
+  <section class="card" id="authCard" data-tab-view="perfil">
     <h2>🔐 Cadastro LiveCantix <span class="badge">MODO TESTE</span></h2>
     <p class="status"><b>Crie sua conta para guardar seu @.</b> Com <b>“Manter conectado neste aparelho”</b> ligado, nas próximas vezes você já abre reconhecido, sem preencher o cadastro de novo. Nesta fase de teste, a conta fica guardada <b>só neste aparelho</b> e ainda não vale em outro celular. Quando ligarmos o cadastro oficial, você confirma pelo e-mail. Quem não quiser cadastrar agora pode continuar entrando na sala do jeito atual, logo abaixo.</p>
     <div class="auth-tabs" id="authTabs">
@@ -287,7 +329,7 @@
     </div>
   </section>
 
-  <section class="card" id="joinCard">
+  <section class="card" id="joinCard" data-tab-view="inicio">
     <h2>Entrar na sala</h2>
     <label>Seu nome</label>
     <input type="text" id="name" placeholder="Ex.: Jefferson Anjos" autocomplete="name">
@@ -301,7 +343,7 @@
     <p class="status">Teste gratuito. A câmera e o microfone só ligam se o cantor tocar no botão e aceitar a permissão do celular. Seu nome, seu @ e quem você segue ficam guardados neste celular. Não coloque senha, CPF ou dados bancários no chat.</p>
   </section>
 
-  <section class="card" id="monetizationCard">
+  <section class="card" id="monetizationCard" data-tab-view="perfil">
     <h2>💰 Monetização <span class="badge">MODO TESTE</span></h2>
     <p class="status"><b>É só simulação: nenhum dinheiro de verdade é cobrado ou pago aqui.</b> Os preços abaixo são de teste, para deixar tudo pronto. Comprar e sacar de verdade só liga depois da empresa aberta, com meio de pagamento oficial. <b>Não digite cartão, senha ou chave Pix de verdade nesta tela.</b></p>
 
@@ -348,7 +390,7 @@
     <button class="secondary" type="button" id="resetWalletTest">Zerar carteira de teste neste aparelho</button>
   </section>
 
-  <section class="card" id="roomCard" hidden>
+  <section class="card" id="roomCard" data-tab-view="inicio" hidden>
     <span class="badge">AO VIVO</span><span class="audience-badge" id="audienceCount">👁 0 assistindo</span>
     <h2 id="roomTitle">Sala</h2>
     <p class="status" id="status">Conectando...</p>
@@ -434,7 +476,43 @@
       <button id="send">Enviar</button>
     </div>
   </section>
+
+  <section class="card tab-hidden" id="friendsCard" data-tab-view="amigos">
+    <h2>👥 Amigos</h2>
+    <p class="status">Aqui ficam as pessoas que você segue e quem já apareceu no LiveCantix neste aparelho. <b>Anel vermelho e bolinha verde = online agora.</b> Quem está apagado, sem vermelho, não está online.</p>
+    <div id="friendsList"></div>
+    <p class="status">Para ver quem está cantando agora, toque numa pessoa online ou volte para <b>Início</b> e entre na sala.</p>
+  </section>
+
+  <section class="card tab-hidden" id="messagesCard" data-tab-view="mensagens">
+    <h2>💬 Mensagens <span class="badge">MODO TESTE</span></h2>
+    <p class="status"><b>Espaço de recados em teste:</b> por enquanto, a mensagem fica guardada <b>só neste aparelho</b> e ainda não chega para a outra pessoa. Quando o cadastro oficial estiver ligado, as mensagens passam a ir de verdade. Não coloque senha, CPF ou dados bancários.</p>
+    <label for="messageTo">Para quem</label>
+    <select id="messageTo"></select>
+    <label for="messageText">Seu recado</label>
+    <textarea id="messageText" placeholder="Ex.: Oi! Vi você cantando e gostei muito 🎤"></textarea>
+    <button class="primary" type="button" id="messageSend">Guardar recado de teste</button>
+    <p class="status" id="messageStatus"></p>
+    <h3>Recados guardados neste aparelho</h3>
+    <div id="messagesList"></div>
+    <button class="secondary" type="button" id="messagesClear">Apagar recados de teste</button>
+  </section>
+
+  <section class="card tab-hidden" id="profileCard" data-tab-view="perfil">
+    <h2>👤 Meu perfil</h2>
+    <p class="status" id="profileSummary">Seu cadastro, sua conta e sua monetização ficam aqui nesta janelinha.</p>
+    <button class="secondary" type="button" data-go-tab="inicio">📡 Ir para a sala ao vivo</button>
+    <button class="secondary" type="button" data-go-tab="amigos">👥 Ver amigos</button>
+  </section>
 </main>
+
+<nav class="bottom-nav" aria-label="Navegação do LiveCantix">
+  <button type="button" data-nav-tab="inicio" class="active" aria-current="page"><span class="nav-icon">🏠</span>Início</button>
+  <button type="button" data-nav-tab="amigos"><span class="nav-icon">👥</span>Amigos</button>
+  <button type="button" class="nav-create" id="navCreate" aria-label="Postar vídeo ou foto">＋</button>
+  <button type="button" data-nav-tab="mensagens"><span class="nav-icon">💬</span>Mensagens</button>
+  <button type="button" data-nav-tab="perfil"><span class="nav-icon">👤</span>Perfil</button>
+</nav>
 <footer>LiveCantix — plataforma só para cantores e amantes da música. Em breve 🚀</footer>
 
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
@@ -2571,6 +2649,262 @@ const LIVECANTIX_SUPABASE = { url: "", anonPublicKey: "" };
     show("Carteira de teste zerada neste aparelho.", "info");
   };
   render();
+})();
+</script>
+
+<script>
+// ===== Barra de baixo por janelinhas + círculos de pessoas (online = anel vermelho) =====
+(function () {
+  const $id = id => document.getElementById(id);
+  const escHtml = value => String(value == null ? "" : value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  let currentTab = "inicio";
+  const MESSAGES_KEY = "livecantix-messages-test";
+
+  function cleanLocalHandle(handle, name) {
+    try { if (typeof cleanHandle === "function") return cleanHandle(handle, name); } catch (e) {}
+    return String(handle || name || "convidado").trim().toLowerCase().replace(/^@+/, "").replace(/[^a-z0-9._-]/g, "") || "convidado";
+  }
+  function myIdentity() {
+    let name = "", handle = "";
+    try { name = myName || ""; handle = myHandle || ""; } catch (e) {}
+    if (!handle) {
+      try {
+        const profile = JSON.parse(localStorage.getItem("livecantix-profile") || "{}");
+        name = name || profile.name || ""; handle = profile.handle || "";
+      } catch (e) {}
+    }
+    if (!handle) {
+      try {
+        const session = localStorage.getItem("livecantix-session-test") || sessionStorage.getItem("livecantix-session-test") || "";
+        const accounts = JSON.parse(localStorage.getItem("livecantix-accounts-test") || "[]");
+        const acc = accounts.find(a => a.handle === session);
+        if (acc) { name = name || acc.name || ""; handle = acc.handle || ""; }
+      } catch (e) {}
+    }
+    if (!handle && $id("handle")) { handle = $id("handle").value.trim(); name = name || $id("name").value.trim(); }
+    return { name: name || handle, handle: handle ? cleanLocalHandle(handle, name) : "" };
+  }
+  function collectPeople() {
+    const people = {};
+    const add = (name, handle, extra) => {
+      const key = cleanLocalHandle(handle, name);
+      if (!key || key === "convidado") return;
+      const old = people[key] || { name: name || key, handle: key, online: false, singer: false, inWindow: false, following: false, me: false };
+      old.name = name || old.name || key;
+      Object.assign(old, extra || {});
+      people[key] = old;
+    };
+    add("Jefferson Anjos 01", "jeffersonanjos01", {});
+    try { Object.values(knownMembers || {}).forEach(m => add(m.name, m.handle, {})); } catch (e) {}
+    try { Object.entries(following || {}).forEach(([handle, person]) => add(person && person.name, handle, { following: true })); } catch (e) {}
+    try { (videoPosts || []).forEach(post => add(post.name, post.handle, {})); } catch (e) {}
+    const now = Date.now();
+    try {
+      participants.forEach(person => {
+        if (person.seenAt && now - person.seenAt > 10000) return;
+        add(person.name, person.handle, { online: true, singer: person.role === "singer", inWindow: !!person.inWindow });
+      });
+    } catch (e) {}
+    const me = myIdentity();
+    if (me.handle) {
+      let inRoom = false, singing = false, windowed = false;
+      try { inRoom = !$id("roomCard").hidden; singing = !!isSinger; windowed = !!inWindow; } catch (e) {}
+      add(me.name || me.handle, me.handle, { me: true, online: inRoom, singer: singing, inWindow: windowed });
+    }
+    return Object.values(people).sort((a, b) =>
+      (b.online - a.online) || (b.singer - a.singer) || (b.following - a.following) ||
+      String(a.name).localeCompare(String(b.name), "pt-BR"));
+  }
+  function stateText(person) {
+    if (person.me && person.online) return "você • online";
+    if (person.singer && person.online) return "🎤 cantando";
+    if (person.inWindow && person.online) return "🪟 janelinha";
+    return person.online ? "🟢 online" : "offline";
+  }
+  function initialOf(name) { return escHtml(String(name || "?").trim().charAt(0).toUpperCase() || "?"); }
+
+  function goToPerson(person) {
+    showTab("inicio", false);
+    const roomOpen = !$id("roomCard").hidden;
+    const target = roomOpen ? $id("roomCard") : $id("joinCard");
+    const status = $id("peopleStripStatus");
+    if (status) status.textContent = person.online
+      ? person.name + " está online agora" + (person.singer ? " e cantando na sala." : " na sala.")
+      : person.name + " não está online agora. Você pode entrar na sala e esperar ou ver os vídeos no feed.";
+    setTimeout(() => { try { target.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }, 60);
+  }
+
+  function renderPeopleStrip() {
+    const strip = $id("peopleStrip");
+    if (!strip) return;
+    const people = collectPeople();
+    strip.innerHTML =
+      '<button type="button" class="story-person create" id="storyCreate" aria-label="Criar: postar vídeo ou foto">' +
+        '<span class="story-ring">🎤<span class="story-plus">+</span></span>' +
+        '<span class="story-name">Criar</span><span class="story-state">vídeo/foto</span></button>' +
+      people.map((person, index) =>
+        '<button type="button" class="story-person ' + (person.online ? "online" : "offline") + '" data-story-person="' + index + '" aria-label="' +
+          escHtml(person.name) + ", " + (person.online ? "online, anel vermelho" : "offline") + '">' +
+          '<span class="story-ring">' + initialOf(person.name) + (person.online ? '<span class="story-dot"></span>' : "") + '</span>' +
+          '<span class="story-name">' + escHtml(person.me ? "Você" : person.name) + '</span>' +
+          '<span class="story-state">' + escHtml(stateText(person)) + '</span></button>'
+      ).join("");
+    const create = $id("storyCreate");
+    if (create) create.onclick = openCreate;
+    strip.querySelectorAll("[data-story-person]").forEach(button => {
+      button.onclick = () => goToPerson(people[Number(button.dataset.storyPerson)]);
+    });
+  }
+
+  function renderFriends() {
+    const box = $id("friendsList");
+    if (!box) return;
+    const people = collectPeople();
+    box.innerHTML = people.length ? people.map((person, index) =>
+      '<div class="friend-row ' + (person.online ? "online" : "offline") + '">' +
+        '<div class="friend-avatar">' + initialOf(person.name) + (person.online ? '<span class="story-dot"></span>' : "") + '</div>' +
+        '<div class="friend-info"><b>' + escHtml(person.name) + (person.me ? " (você)" : "") + '</b>' +
+        '<span>@' + escHtml(person.handle) + ' • ' + escHtml(stateText(person)) + (person.following ? " • você segue" : "") + '</span></div>' +
+        '<div class="friend-actions">' +
+          '<button type="button" class="follow" data-friend-go="' + index + '">' + (person.online ? "Ir à sala" : "Ver") + '</button>' +
+          (person.me ? "" : '<button type="button" class="follow' + (person.following ? " following" : "") + '" data-friend-follow="' + index + '">' + (person.following ? "Seguindo" : "Seguir") + '</button>') +
+          (person.me ? "" : '<button type="button" class="follow following" data-friend-message="' + index + '">Recado</button>') +
+        '</div></div>'
+    ).join("") : '<p class="status">Ainda ninguém por aqui. Entre na sala para conhecer os cantores.</p>';
+    box.querySelectorAll("[data-friend-go]").forEach(button => {
+      button.onclick = () => goToPerson(people[Number(button.dataset.friendGo)]);
+    });
+    box.querySelectorAll("[data-friend-follow]").forEach(button => {
+      button.onclick = () => {
+        const person = people[Number(button.dataset.friendFollow)];
+        try {
+          if (following[person.handle]) delete following[person.handle];
+          else following[person.handle] = { name: person.name, role: "viewer" };
+          if (typeof saveFollowing === "function") saveFollowing();
+          if (typeof announcePresence === "function") announcePresence();
+          if (typeof renderPeople === "function") renderPeople();
+        } catch (e) {}
+        renderFriends(); renderPeopleStrip(); renderMessageTargets();
+      };
+    });
+    box.querySelectorAll("[data-friend-message]").forEach(button => {
+      button.onclick = () => {
+        const person = people[Number(button.dataset.friendMessage)];
+        showTab("mensagens", false);
+        renderMessageTargets(person.handle);
+        setTimeout(() => { try { $id("messageText").focus(); } catch (e) {} }, 80);
+      };
+    });
+  }
+
+  function loadMessages() {
+    try { const list = JSON.parse(localStorage.getItem(MESSAGES_KEY) || "[]"); return Array.isArray(list) ? list : []; }
+    catch (e) { return []; }
+  }
+  function renderMessageTargets(selectedHandle) {
+    const select = $id("messageTo");
+    if (!select) return;
+    const current = selectedHandle || select.value;
+    const people = collectPeople().filter(person => !person.me);
+    select.innerHTML = people.length
+      ? people.map(person => '<option value="' + escHtml(person.handle) + '" data-name="' + escHtml(person.name) + '">' +
+          escHtml(person.name) + " (@" + escHtml(person.handle) + ")" + (person.online ? " • online" : " • offline") + "</option>").join("")
+      : '<option value="">Ainda ninguém para mandar recado</option>';
+    if (current && people.some(person => person.handle === current)) select.value = current;
+  }
+  function renderMessages() {
+    const box = $id("messagesList");
+    if (!box) return;
+    const messages = loadMessages();
+    box.innerHTML = messages.length ? messages.slice().reverse().map(message =>
+      '<div class="message-item">Para <b>' + escHtml(message.toName || message.toHandle) + '</b> (@' + escHtml(message.toHandle) + ')<br>' +
+      escHtml(message.text) + '<span>' + escHtml(new Date(message.at || Date.now()).toLocaleString("pt-BR")) +
+      ' • guardado só neste aparelho (teste)</span></div>'
+    ).join("") : '<p class="status">Nenhum recado guardado ainda.</p>';
+  }
+  function renderProfileSummary() {
+    const box = $id("profileSummary");
+    if (!box) return;
+    const me = myIdentity();
+    box.innerHTML = me.handle
+      ? "Você está como <b>" + escHtml(me.name || me.handle) + "</b> (@" + escHtml(me.handle) + "). Seu cadastro fica logo abaixo e a monetização de teste, com a divisão visível, também nesta janelinha."
+      : "Seu cadastro, sua conta e sua monetização de teste ficam aqui nesta janelinha. Crie sua conta abaixo para guardar seu @.";
+  }
+
+  function showTab(tab, scrollTop) {
+    currentTab = tab;
+    try { if (typeof closeFeed === "function" && !$id("feedOverlay").hidden) closeFeed(); } catch (e) {}
+    document.querySelectorAll("[data-tab-view]").forEach(section => {
+      section.classList.toggle("tab-hidden", section.dataset.tabView !== tab);
+    });
+    document.querySelectorAll("[data-nav-tab]").forEach(button => {
+      const active = button.dataset.navTab === tab;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
+    });
+    if (tab === "amigos") renderFriends();
+    if (tab === "mensagens") { renderMessageTargets(); renderMessages(); }
+    if (tab === "perfil") renderProfileSummary();
+    renderPeopleStrip();
+    if (scrollTop !== false) {
+      const first = document.querySelector('[data-tab-view="' + tab + '"]:not([hidden])');
+      setTimeout(() => { try { (first || document.body).scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }, 40);
+    }
+  }
+  function openCreate() {
+    try {
+      if (typeof openFeed === "function") openFeed();
+      if (typeof openFeedPanel === "function") openFeedPanel("feedPostPanel");
+    } catch (e) {
+      showTab("inicio", false);
+      const feedButton = document.querySelector("[data-open-feed]");
+      if (feedButton) feedButton.click();
+    }
+  }
+
+  document.querySelectorAll("[data-nav-tab]").forEach(button => {
+    button.onclick = () => showTab(button.dataset.navTab);
+  });
+  document.querySelectorAll("[data-go-tab]").forEach(button => {
+    button.onclick = () => showTab(button.dataset.goTab);
+  });
+  const createButton = $id("navCreate");
+  if (createButton) createButton.onclick = openCreate;
+
+  const sendButton = $id("messageSend");
+  if (sendButton) sendButton.onclick = () => {
+    const select = $id("messageTo");
+    const text = $id("messageText").value.trim();
+    const status = $id("messageStatus");
+    if (!select.value) { status.textContent = "Escolha uma pessoa primeiro. Entre na sala ou siga alguém em Amigos."; return; }
+    if (!text) { status.textContent = "Escreva o recado antes de guardar."; return; }
+    const option = select.options[select.selectedIndex];
+    const messages = loadMessages();
+    messages.push({ toHandle: select.value, toName: option ? option.dataset.name : select.value, text, at: Date.now() });
+    try { localStorage.setItem(MESSAGES_KEY, JSON.stringify(messages.slice(-100))); } catch (e) {}
+    $id("messageText").value = "";
+    status.textContent = "Recado guardado neste aparelho (modo teste). Ele ainda não foi enviado para a outra pessoa.";
+    renderMessages();
+  };
+  const clearButton = $id("messagesClear");
+  if (clearButton) clearButton.onclick = () => {
+    try { localStorage.removeItem(MESSAGES_KEY); } catch (e) {}
+    $id("messageStatus").textContent = "Recados de teste apagados deste aparelho.";
+    renderMessages();
+  };
+
+  ["join", "loggedEnter"].forEach(id => {
+    const button = $id(id);
+    if (button) button.addEventListener("click", () => setTimeout(() => showTab("inicio", false), 80));
+  });
+
+  showTab("inicio", false);
+  renderPeopleStrip();
+  setInterval(() => {
+    renderPeopleStrip();
+    if (currentTab === "amigos") renderFriends();
+    if (currentTab === "mensagens") renderMessageTargets();
+  }, 3000);
 })();
 </script>
 </body>
