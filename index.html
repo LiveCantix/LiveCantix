@@ -17,7 +17,7 @@
   main{max-width:760px;margin:0 auto;padding:14px}
   .card{background:#221040;border:1px solid #ffffff22;border-radius:18px;padding:16px;margin:14px 0}
   label{font-size:13px;opacity:.85}
-  input[type="text"]{width:100%;padding:13px;border-radius:12px;border:1px solid #ffffff33;background:#170b2e;color:#fff;margin:6px 0 12px;font-size:16px}
+  input[type="text"],input[type="email"],input[type="tel"],input[type="password"],input[type="date"],input[type="file"],select{width:100%;padding:13px;border-radius:12px;border:1px solid #ffffff33;background:#170b2e;color:#fff;margin:6px 0 12px;font-size:16px}
   .roles{display:grid;gap:8px;margin:8px 0 14px}
   .role{display:flex;gap:10px;align-items:flex-start;background:#ffffff10;border:1px solid #ffffff24;border-radius:14px;padding:12px;cursor:pointer}
   .role input{margin-top:3px;transform:scale(1.25)}
@@ -84,6 +84,16 @@
   .member-row .avatar{width:52px;height:52px;min-width:52px;font-size:21px;margin:0}
   .member-info{flex:1;min-width:0}.member-info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .member-info span{display:block;font-size:12px;opacity:.82;line-height:1.35}
+
+  .auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+  .auth-tabs button{background:#ffffff18;color:#fff}
+  .auth-tabs button.selected{background:#ffd60a;color:#000}
+  .auth-msg{border-radius:12px;padding:12px;margin:10px 0;line-height:1.45;display:none}
+  .auth-msg.ok{display:block;background:#14532d}
+  .auth-msg.err{display:block;background:#7f1d1d}
+  .auth-photo-preview{width:84px;height:84px;border-radius:50%;object-fit:cover;display:none;margin:4px 0 12px;border:3px solid #f5c542}
+  .terms{display:flex;gap:10px;align-items:flex-start;margin:10px 0;line-height:1.4}
+  .terms input{margin-top:3px;transform:scale(1.25)}
   footer{text-align:center;opacity:.7;padding:24px;font-size:13px}
 </style>
 </head>
@@ -104,6 +114,66 @@
 </header>
 <div id="giftBurst"><div class="big" id="giftBig">🎁</div><div class="who" id="giftWho"></div></div>
 <main>
+
+  <section class="card" id="authCard">
+    <h2>🔐 Cadastro LiveCantix <span class="badge">MODO TESTE</span></h2>
+    <p class="status"><b>Crie sua conta para guardar seu @.</b> Nesta fase de teste, a conta fica guardada <b>só neste aparelho</b> e ainda não vale em outro celular. Quando ligarmos o cadastro oficial, você confirma pelo e-mail. Quem não quiser cadastrar agora pode continuar entrando na sala do jeito atual, logo abaixo.</p>
+    <div class="auth-tabs">
+      <button type="button" id="tabRegister" class="selected">Criar conta</button>
+      <button type="button" id="tabLogin">Já tenho conta</button>
+    </div>
+    <div class="auth-msg" id="authMsg" role="status"></div>
+
+    <form id="registerForm" autocomplete="on">
+      <label for="regCountry">Seu país</label>
+      <select id="regCountry">
+        <option value="BR" selected>🇧🇷 Brasil</option>
+        <option value="PT">🇵🇹 Portugal</option>
+        <option value="AO">🇦🇴 Angola</option>
+        <option value="MZ">🇲🇿 Moçambique</option>
+        <option value="CV">🇨🇻 Cabo Verde</option>
+        <option value="GW">🇬🇼 Guiné-Bissau</option>
+        <option value="ST">🇸🇹 São Tomé e Príncipe</option>
+        <option value="TL">🇹🇱 Timor-Leste</option>
+        <option value="US">🇺🇸 Estados Unidos</option>
+        <option value="ES">🇪🇸 Espanha</option>
+        <option value="AR">🇦🇷 Argentina</option>
+        <option value="OUTRO">🌍 Outro país</option>
+      </select>
+      <label for="regName">Seu nome</label>
+      <input type="text" id="regName" placeholder="Ex.: Maria Silva" autocomplete="name" required>
+      <label for="regHandle">Seu @ no LiveCantix (só seu)</label>
+      <input type="text" id="regHandle" placeholder="Ex.: mariacanta" autocomplete="username" required>
+      <label for="regContact">E-mail ou telefone</label>
+      <input type="text" id="regContact" placeholder="Ex.: maria@email.com ou (21) 99999-9999" autocomplete="email" required>
+      <label for="regPassword">Crie uma senha (mínimo 6 letras/números)</label>
+      <input type="password" id="regPassword" placeholder="Sua senha" autocomplete="new-password" required>
+      <label for="regPhoto">Foto de perfil (opcional)</label>
+      <input type="file" id="regPhoto" accept="image/*">
+      <img class="auth-photo-preview" id="regPhotoPreview" alt="Prévia da sua foto">
+      <label for="regCpf">CPF (opcional — para receber presentes depois)</label>
+      <input type="text" id="regCpf" placeholder="Só se quiser deixar pronto; pode preencher depois" inputmode="numeric" autocomplete="off">
+      <p class="status">O CPF é opcional e <b>não aparece para ninguém</b>. No modo teste, guardamos só a confirmação de que você informou (não o número inteiro neste aparelho). No cadastro oficial, ele fica protegido e só é usado para você receber presentes. Estrangeiro pode deixar em branco e informar o documento do país dele depois.</p>
+      <label class="terms"><input type="checkbox" id="regTerms"> <span>Concordo em usar o LiveCantix com respeito, sem bagunça e sem mandar senha, CPF ou dados bancários no chat.</span></label>
+      <button class="primary" type="submit">Criar minha conta de teste</button>
+    </form>
+
+    <form id="loginForm" hidden>
+      <label for="loginContact">E-mail ou telefone</label>
+      <input type="text" id="loginContact" placeholder="O mesmo do cadastro" autocomplete="username" required>
+      <label for="loginPassword">Senha</label>
+      <input type="password" id="loginPassword" placeholder="Sua senha" autocomplete="current-password" required>
+      <button class="primary" type="submit">Entrar na minha conta</button>
+      <p class="status">Esqueceu a senha? No cadastro oficial, a recuperação chega pelo e-mail. No modo teste neste aparelho, crie a conta de novo se precisar.</p>
+    </form>
+
+    <div id="loggedBox" hidden>
+      <p class="status" id="loggedText"></p>
+      <button class="primary" type="button" id="loggedEnter">Entrar na sala com minha conta</button>
+      <button class="secondary" type="button" id="logoutButton">Sair da conta neste aparelho</button>
+    </div>
+  </section>
+
   <section class="card" id="joinCard">
     <h2>Entrar na sala</h2>
     <label>Seu nome</label>
@@ -1703,6 +1773,104 @@ $("sendLink").onclick = () => {
   showExternalVideo(v);
 };
 window.addEventListener("beforeunload", () => publish({ type: "leave" }));
+</script>
+
+<script>
+// ===== Cadastro LiveCantix — MODO TESTE (neste aparelho) =====
+// Quando o projeto gratuito oficial (Supabase) for criado pelo dono,
+// preencher SOMENTE a URL do projeto e a chave PÚBLICA "anon" (feita para
+// navegador). NUNCA colocar aqui a chave secreta "service_role".
+const LIVECANTIX_SUPABASE = { url: "", anonPublicKey: "" };
+(function(){
+  const RESERVED = { jeffersonanjos01: "reservado para o primeiro cantor da casa", livecantix: "reservado para a plataforma" };
+  const $id = (id) => document.getElementById(id);
+  const msg = $id("authMsg");
+  let photoData = "";
+  function show(text, ok){ msg.textContent = text; msg.className = "auth-msg " + (ok ? "ok" : "err"); }
+  function cleanHandle(v){ return (v||"").trim().toLowerCase().replace(/^@+/,"").replace(/[^a-z0-9._]/g,""); }
+  function cleanContact(v){ return (v||"").trim().toLowerCase(); }
+  function accounts(){ try { return JSON.parse(localStorage.getItem("livecantix-accounts-test") || "[]"); } catch(e){ return []; } }
+  function saveAccounts(a){ localStorage.setItem("livecantix-accounts-test", JSON.stringify(a)); }
+  async function hash(text){
+    try {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+    } catch(e){ let h=0; for (const c of text) h=(h*31 + c.charCodeAt(0))>>>0; return "h"+h; }
+  }
+  function validCpf(v){
+    const d=(v||"").replace(/\D/g,""); if(!d) return true;
+    if(d.length!==11 || /^(\d)\1+$/.test(d)) return false;
+    for(const t of [9,10]){ let sum=0; for(let i=0;i<t;i++) sum+=Number(d[i])*(t+1-i); const r=(sum*10)%11; if((r===10?0:r)!==Number(d[t])) return false; }
+    return true;
+  }
+  function setTab(login){
+    $id("registerForm").hidden = login; $id("loginForm").hidden = !login;
+    $id("tabRegister").classList.toggle("selected", !login);
+    $id("tabLogin").classList.toggle("selected", login);
+  }
+  $id("tabRegister").onclick = () => setTab(false);
+  $id("tabLogin").onclick = () => setTab(true);
+  $id("regPhoto").addEventListener("change", () => {
+    const f = $id("regPhoto").files[0]; if(!f) return;
+    const img = new Image();
+    img.onload = () => {
+      const c=document.createElement("canvas"); const size=256; c.width=size; c.height=size;
+      const ctx=c.getContext("2d"); const side=Math.min(img.width,img.height);
+      ctx.drawImage(img,(img.width-side)/2,(img.height-side)/2,side,side,0,0,size,size);
+      photoData=c.toDataURL("image/jpeg",0.82);
+      const prev=$id("regPhotoPreview"); prev.src=photoData; prev.style.display="block";
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(f);
+  });
+  function fillRoom(acc){
+    $id("name").value = acc.name; $id("handle").value = acc.handle;
+    localStorage.setItem("livecantix-session-test", acc.handle);
+    $id("loggedText").innerHTML = "Você está na conta de <b></b> (@"+acc.handle+"). Seu nome e @ já foram preenchidos na entrada da sala abaixo.";
+    $id("loggedText").querySelector("b").textContent = acc.name;
+    $id("registerForm").hidden = true; $id("loginForm").hidden = true; $id("loggedBox").hidden = false;
+  }
+  $id("registerForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name=$id("regName").value.trim(), handle=cleanHandle($id("regHandle").value);
+    const contact=cleanContact($id("regContact").value), password=$id("regPassword").value;
+    const cpf=$id("regCpf").value.trim();
+    if(name.length<2) return show("Escreva seu nome para continuar.", false);
+    if(handle.length<3) return show("Escolha um @ com pelo menos 3 letras ou números.", false);
+    if(RESERVED[handle]) return show("Esse @ está "+RESERVED[handle]+" e não pode ser usado por outra pessoa. Escolha outro @.", false);
+    if(!contact || (contact.includes("@") && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact))) return show("Confira seu e-mail ou telefone.", false);
+    if(password.length<6) return show("Crie uma senha com pelo menos 6 letras ou números.", false);
+    if(cpf && !validCpf(cpf)) return show("Esse CPF parece incompleto ou errado. Confira ou deixe em branco por enquanto.", false);
+    if(!$id("regTerms").checked) return show("Marque a caixinha de concordar para criar a conta.", false);
+    const list=accounts();
+    if(list.some(a=>a.handle===handle)) return show("Esse @ já tem conta neste aparelho. Toque em “Já tenho conta” ou escolha outro @.", false);
+    if(list.some(a=>a.contact===contact)) return show("Esse e-mail/telefone já tem conta neste aparelho. Toque em “Já tenho conta”.", false);
+    const salt=Math.random().toString(16).slice(2);
+    const acc={ name, handle, contact, country:$id("regCountry").value, photo:photoData,
+      cpfInformado: !!cpf, salt, passwordHash: await hash(salt+":"+password), createdAt:new Date().toISOString() };
+    list.push(acc);
+    try { saveAccounts(list); } catch(err){ acc.photo=""; saveAccounts(list); }
+    fillRoom(acc);
+    show("Conta de teste criada! Seu @ é @"+handle+". Agora toque em “Entrar na sala com minha conta”.", true);
+  });
+  $id("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const contact=cleanContact($id("loginContact").value), password=$id("loginPassword").value;
+    const acc=accounts().find(a=>a.contact===contact);
+    if(!acc) return show("Não achei conta com esse e-mail/telefone neste aparelho. Confira ou crie sua conta.", false);
+    if(await hash(acc.salt+":"+password) !== acc.passwordHash) return show("Senha não confere. Tente de novo com calma.", false);
+    fillRoom(acc);
+    show("Bem-vindo de volta, "+acc.name+"! Toque em “Entrar na sala com minha conta”.", true);
+  });
+  $id("loggedEnter").onclick = () => { $id("join").click(); };
+  $id("logoutButton").onclick = () => {
+    localStorage.removeItem("livecantix-session-test");
+    $id("loggedBox").hidden=true; setTab(true);
+    show("Você saiu da conta neste aparelho. A entrada normal da sala continua funcionando abaixo.", true);
+  };
+  const session=localStorage.getItem("livecantix-session-test");
+  if(session){ const acc=accounts().find(a=>a.handle===session); if(acc) fillRoom(acc); }
+})();
 </script>
 </body>
 </html>
