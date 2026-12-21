@@ -117,8 +117,8 @@
 
   <section class="card" id="authCard">
     <h2>🔐 Cadastro LiveCantix <span class="badge">MODO TESTE</span></h2>
-    <p class="status"><b>Crie sua conta para guardar seu @.</b> Nesta fase de teste, a conta fica guardada <b>só neste aparelho</b> e ainda não vale em outro celular. Quando ligarmos o cadastro oficial, você confirma pelo e-mail. Quem não quiser cadastrar agora pode continuar entrando na sala do jeito atual, logo abaixo.</p>
-    <div class="auth-tabs">
+    <p class="status"><b>Crie sua conta para guardar seu @.</b> Com <b>“Manter conectado neste aparelho”</b> ligado, nas próximas vezes você já abre reconhecido, sem preencher o cadastro de novo. Nesta fase de teste, a conta fica guardada <b>só neste aparelho</b> e ainda não vale em outro celular. Quando ligarmos o cadastro oficial, você confirma pelo e-mail. Quem não quiser cadastrar agora pode continuar entrando na sala do jeito atual, logo abaixo.</p>
+    <div class="auth-tabs" id="authTabs">
       <button type="button" id="tabRegister" class="selected">Criar conta</button>
       <button type="button" id="tabLogin">Já tenho conta</button>
     </div>
@@ -154,6 +154,7 @@
       <label for="regCpf">CPF (opcional — para receber presentes depois)</label>
       <input type="text" id="regCpf" placeholder="Só se quiser deixar pronto; pode preencher depois" inputmode="numeric" autocomplete="off">
       <p class="status">O CPF é opcional e <b>não aparece para ninguém</b>. No modo teste, guardamos só a confirmação de que você informou (não o número inteiro neste aparelho). No cadastro oficial, ele fica protegido e só é usado para você receber presentes. Estrangeiro pode deixar em branco e informar o documento do país dele depois.</p>
+      <label class="terms"><input type="checkbox" id="regRemember" checked> <span><b>Manter conectado neste aparelho</b> — lembrar de mim para eu não preencher de novo na próxima vez.</span></label>
       <label class="terms"><input type="checkbox" id="regTerms"> <span>Concordo em usar o LiveCantix com respeito, sem bagunça e sem mandar senha, CPF ou dados bancários no chat.</span></label>
       <button class="primary" type="submit">Criar minha conta de teste</button>
     </form>
@@ -163,6 +164,7 @@
       <input type="text" id="loginContact" placeholder="O mesmo do cadastro" autocomplete="username" required>
       <label for="loginPassword">Senha</label>
       <input type="password" id="loginPassword" placeholder="Sua senha" autocomplete="current-password" required>
+      <label class="terms"><input type="checkbox" id="loginRemember" checked> <span><b>Manter conectado neste aparelho</b> — lembrar de mim para eu não preencher de novo na próxima vez.</span></label>
       <button class="primary" type="submit">Entrar na minha conta</button>
       <p class="status">Esqueceu a senha? No cadastro oficial, a recuperação chega pelo e-mail. No modo teste neste aparelho, crie a conta de novo se precisar.</p>
     </form>
@@ -170,6 +172,7 @@
     <div id="loggedBox" hidden>
       <p class="status" id="loggedText"></p>
       <button class="primary" type="button" id="loggedEnter">Entrar na sala com minha conta</button>
+      <button class="secondary" type="button" id="switchAccountButton">Trocar de conta</button>
       <button class="secondary" type="button" id="logoutButton">Sair da conta neste aparelho</button>
     </div>
   </section>
@@ -300,6 +303,8 @@ const peers = new Map();
 const waitingViewers = new Set();
 const pendingIceByPeer = new Map();
 let joinedOnce = false;
+let roomTimer = null; // relógio da sala; para ao sair para não reconectar sozinho
+let leavingRoom = false; // impede câmera/mic de religarem se a pessoa sair no meio da permissão
 let connectedToHost = false; // legado: conexão com o host (ver recvPeers)
 let lastViewerReadyAt = 0;
 let stageSince = 0; // quando entrei no palco (desempate se dois se acharem cantores)
@@ -1184,7 +1189,11 @@ async function refreshMedia() {
       video: wantCamera ? { facingMode: "user", aspectRatio: { ideal: 0.75 }, width: { ideal: effectiveWindowLimit() > 4 ? 480 : 720 }, height: { ideal: effectiveWindowLimit() > 4 ? 640 : 960 }, frameRate: { ideal: 24, max: 30 } } : false,
       audio: wantMic ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true } : false
     });
-    if (localStream) localStream.getTracks().forEach(track => track.stop());
+    if (leavingRoom || $("roomCard").hidden || (!isSinger && !inWindow)) {
+      stream.getTracks().forEach(track => { track.enabled = false; track.stop(); });
+      return;
+    }
+    if (localStream) localStream.getTracks().forEach(track => { track.enabled = false; track.stop(); });
     localStream = stream;
     renderGrid();
     const myTile = tileEls.get(myId);
@@ -1205,15 +1214,77 @@ async function refreshMedia() {
     setStage("Não consegui ligar. Confira se você aceitou a permissão do celular e tente de novo.");
   }
 }
-function stopMedia(announce = true) {
-  if (localStream) localStream.getTracks().forEach(track => track.stop());
+function stopLocalTracks() {
+  if (!localStream) return;
+  localStream.getTracks().forEach(track => {
+    try { track.enabled = false; } catch (e) {}
+    try { track.stop(); } catch (e) {}
+  });
   localStream = null;
-  peers.forEach(pc => pc.close());
+}
+function closeAllVideoConnections() {
+  peers.forEach(pc => {
+    try { pc.getSenders().forEach(sender => { if (sender.track) { sender.track.enabled = false; sender.track.stop(); } }); } catch (e) {}
+    try { pc.close(); } catch (e) {}
+  });
+  peers.clear();
+  recvPeers.forEach(entry => {
+    if (entry.stream) entry.stream.getTracks().forEach(track => { try { track.enabled = false; track.stop(); } catch (e) {} });
+    if (entry.pc) { try { entry.pc.close(); } catch (e) {} }
+  });
+  recvPeers.clear();
+  tileEls.forEach(tile => {
+    try { tile.video.pause(); } catch (e) {}
+    tile.video.srcObject = null;
+  });
+  remoteStream = null;
+  connectedToHost = false;
+  hostGen = "";
+  waitingViewers.clear();
+  pendingIceByPeer.clear();
+  lastOfferAtByViewer.clear();
+}
+function stopMedia(announce = true) {
+  stopLocalTracks();
+  peers.forEach(pc => { try { pc.close(); } catch (e) {} });
   peers.clear();
   if (announce) publish({ type: "host-stopped" });
   renderGrid();
   announcePresence();
   renderPeople();
+}
+function disconnectRoomCompletely() {
+  // Sair da sala desliga tudo de verdade: câmera, microfone, palco,
+  // fila, janelinhas, vídeos recebidos/enviados e a conexão da sala.
+  leavingRoom = true;
+  wantCamera = false;
+  wantMic = false;
+  if (roomTimer) { clearInterval(roomTimer); roomTimer = null; }
+  stopLocalTracks();
+  closeAllVideoConnections();
+  isSinger = false;
+  inWindow = false;
+  stageSince = 0;
+  hostId = "";
+  roomWindowLimit = 1;
+  soundUnlocked = false;
+  stageMembers.clear();
+  singingQueue.clear();
+  stageRequests.clear();
+  participants.clear();
+  removedFromWindow.clear();
+  lastWindowSeqByHost.clear();
+  if (client) { try { client.end(true); } catch (e) {} }
+  client = null;
+  topic = "";
+  joinedOnce = false;
+  const external = $("externalBox"); if (external) external.innerHTML = "";
+  const pixPanel = $("pixPanel"); if (pixPanel) pixPanel.style.display = "none";
+  updateMediaButtons();
+  updateRoleUI();
+  renderStageRequests();
+  renderGrid();
+  renderQueue();
 }
 function becomeSinger(adopted) {
   const wasGuest = inWindow;
@@ -1322,7 +1393,7 @@ try {
 } catch (e) {}
 
 $("leaveRoom").onclick = () => {
-  if (!confirm("Você quer sair da sala LiveCantix? Sua câmera e seu microfone serão desligados.")) return;
+  if (!confirm("Você quer sair da sala LiveCantix? Sua câmera e seu microfone serão desligados automaticamente.")) return;
   if (isSinger) {
     const guests = Array.from(stageMembers.values()).filter(m => m.id !== myId);
     const nextQueue = sortedQueue()[0];
@@ -1330,29 +1401,21 @@ $("leaveRoom").onclick = () => {
     if (successor) publish({ type: "stage-approved", to: successor.id, windowLimit, members: [successor, ...guests.filter(m => m.id !== successor.id)] });
   }
   if (inWindow) publish({ type: "window-leave" });
-  wantCamera = false;
-  wantMic = false;
-  singingQueue.delete(myId);
   publish({ type: "queue-leave" });
   publish({ type: "presence-leave" });
+  publish({ type: "host-stopped" });
   publish({ type: "leave" });
-  stopMedia(true);
-  isSinger = false;
-  inWindow = false;
-  stageSince = 0;
-  stageMembers.clear();
-  participants.clear();
-  if (client) client.end(true);
-  client = null;
+  disconnectRoomCompletely();
   $("roomCard").hidden = true;
   $("joinCard").hidden = false;
-  alert("Você saiu da sala LiveCantix. Para voltar, toque em Entrar na sala LiveCantix.");
+  alert("Você saiu da sala LiveCantix. Câmera e microfone foram desligados. Para voltar, toque em Entrar na sala LiveCantix.");
 };
 $("join").onclick = () => {
   myName = $("name").value.trim() || "Convidado";
   myHandle = cleanHandle($("handle").value, myName);
   myPix = $("pixKey").value.trim();
   $("handle").value = myHandle;
+  leavingRoom = false;
   isSinger = false;
   inWindow = false;
   stageMembers.clear();
@@ -1384,7 +1447,8 @@ $("join").onclick = () => {
     if (!joinedOnce) {
       publish({ type: "join" });
       joinedOnce = true;
-      setInterval(() => { announcePresence(); renderPeople(); renderSubscribeHost(); syncWindowMembers(); ensureOffersToViewers(); requestViewerConnection(); checkQueuePromotion(); renderGrid(); }, 3000);
+      if (roomTimer) clearInterval(roomTimer);
+      roomTimer = setInterval(() => { if (leavingRoom || !client) return; announcePresence(); renderPeople(); renderSubscribeHost(); syncWindowMembers(); ensureOffersToViewers(); requestViewerConnection(); checkQueuePromotion(); renderGrid(); }, 3000);
     }
     if (canPublish()) publish({ type: "media-ready", camera: wantCamera, mic: wantMic });
     publish({ type: "viewer-ready" });
@@ -1550,19 +1614,13 @@ $("join").onclick = () => {
           add("O dono da sala tirou você do palco.", "msg sys");
         }
         if (m.action === "kick") {
-          wantCamera = false;
-          wantMic = false;
-          singingQueue.delete(myId);
           publish({ type: "queue-leave" });
           publish({ type: "presence-leave" });
-          stopMedia(true);
-          isSinger = false;
-          inWindow = false;
-          stageMembers.clear();
-          if (client) client.end(true);
+          publish({ type: "host-stopped" });
+          disconnectRoomCompletely();
           $("roomCard").hidden = true;
           $("joinCard").hidden = false;
-          alert("O dono da sala removeu você desta sala.");
+          alert("O dono da sala removeu você desta sala. Câmera e microfone foram desligados.");
         }
         announcePresence();
         renderPeople();
@@ -1772,7 +1830,8 @@ $("sendLink").onclick = () => {
   publish({ type: "live", url: v });
   showExternalVideo(v);
 };
-window.addEventListener("beforeunload", () => publish({ type: "leave" }));
+window.addEventListener("beforeunload", () => { publish({ type: "leave" }); stopLocalTracks(); });
+window.addEventListener("pagehide", () => { publish({ type: "leave" }); stopLocalTracks(); });
 </script>
 
 <script>
@@ -1823,12 +1882,39 @@ const LIVECANTIX_SUPABASE = { url: "", anonPublicKey: "" };
     };
     img.src = URL.createObjectURL(f);
   });
-  function fillRoom(acc){
+  const SESSION_KEY = "livecantix-session-test";
+  function saveSession(acc, remember){
+    try {
+      if (remember) {
+        localStorage.setItem(SESSION_KEY, acc.handle);
+        sessionStorage.removeItem(SESSION_KEY);
+      } else {
+        // Sem "manter conectado": vale só enquanto esta aba/página fica aberta.
+        sessionStorage.setItem(SESSION_KEY, acc.handle);
+        localStorage.removeItem(SESSION_KEY);
+      }
+    } catch(e) {}
+  }
+  function clearSession(){
+    try { localStorage.removeItem(SESSION_KEY); } catch(e) {}
+    try { sessionStorage.removeItem(SESSION_KEY); } catch(e) {}
+  }
+  function fillRoom(acc, remember, restored){
     $id("name").value = acc.name; $id("handle").value = acc.handle;
-    localStorage.setItem("livecantix-session-test", acc.handle);
-    $id("loggedText").innerHTML = "Você está na conta de <b></b> (@"+acc.handle+"). Seu nome e @ já foram preenchidos na entrada da sala abaixo.";
+    saveSession(acc, remember !== false);
+    $id("loggedText").innerHTML = (restored ? "Olá de novo, <b></b> (@"+acc.handle+")! Você já está conectado neste aparelho. " : "Você está na conta de <b></b> (@"+acc.handle+"). ")
+      + "Seu nome e @ já estão preenchidos. É só tocar no botão abaixo para entrar na sala, sem preencher cadastro de novo.";
     $id("loggedText").querySelector("b").textContent = acc.name;
+    $id("authTabs").hidden = true;
     $id("registerForm").hidden = true; $id("loginForm").hidden = true; $id("loggedBox").hidden = false;
+  }
+  function endSession(message){
+    clearSession();
+    $id("loggedBox").hidden = true;
+    $id("authTabs").hidden = false;
+    $id("loginPassword").value = "";
+    setTab(true);
+    show(message, true);
   }
   $id("registerForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1850,7 +1936,7 @@ const LIVECANTIX_SUPABASE = { url: "", anonPublicKey: "" };
       cpfInformado: !!cpf, salt, passwordHash: await hash(salt+":"+password), createdAt:new Date().toISOString() };
     list.push(acc);
     try { saveAccounts(list); } catch(err){ acc.photo=""; saveAccounts(list); }
-    fillRoom(acc);
+    fillRoom(acc, $id("regRemember").checked, false);
     show("Conta de teste criada! Seu @ é @"+handle+". Agora toque em “Entrar na sala com minha conta”.", true);
   });
   $id("loginForm").addEventListener("submit", async (e) => {
@@ -1859,17 +1945,26 @@ const LIVECANTIX_SUPABASE = { url: "", anonPublicKey: "" };
     const acc=accounts().find(a=>a.contact===contact);
     if(!acc) return show("Não achei conta com esse e-mail/telefone neste aparelho. Confira ou crie sua conta.", false);
     if(await hash(acc.salt+":"+password) !== acc.passwordHash) return show("Senha não confere. Tente de novo com calma.", false);
-    fillRoom(acc);
+    fillRoom(acc, $id("loginRemember").checked, false);
     show("Bem-vindo de volta, "+acc.name+"! Toque em “Entrar na sala com minha conta”.", true);
   });
   $id("loggedEnter").onclick = () => { $id("join").click(); };
-  $id("logoutButton").onclick = () => {
-    localStorage.removeItem("livecantix-session-test");
-    $id("loggedBox").hidden=true; setTab(true);
-    show("Você saiu da conta neste aparelho. A entrada normal da sala continua funcionando abaixo.", true);
+  $id("switchAccountButton").onclick = () => {
+    endSession("Pronto: entre com outra conta ou crie uma nova. A entrada normal da sala continua funcionando abaixo.");
   };
-  const session=localStorage.getItem("livecantix-session-test");
-  if(session){ const acc=accounts().find(a=>a.handle===session); if(acc) fillRoom(acc); }
+  $id("logoutButton").onclick = () => {
+    endSession("Você saiu da conta neste aparelho e não ficará conectado automaticamente. A entrada normal da sala continua funcionando abaixo.");
+  };
+  // Entrada automática: se "manter conectado" estava ligado, a pessoa já
+  // abre reconhecida (nome/@ preenchidos e botão direto para a sala).
+  let session = null, remembered = false;
+  try { session = localStorage.getItem(SESSION_KEY); remembered = !!session; } catch(e) {}
+  if (!session) { try { session = sessionStorage.getItem(SESSION_KEY); } catch(e) {} }
+  if (session) {
+    const acc = accounts().find(a=>a.handle===session);
+    if (acc) fillRoom(acc, remembered, true);
+    else clearSession();
+  }
 })();
 </script>
 </body>
