@@ -2351,7 +2351,7 @@ function toggleSubscribeHost() {
   renderPeople();
 }
 $("shareButton").onclick = async () => {
-  const data = { title: "LiveCantix", text: "Venha cantar e assistir no LiveCantix, a plataforma dos cantores!", url: "https://livecantix.vercel.app" };
+  const data = { title: "LiveCantix", text: "Venha cantar e assistir no LiveCantix, a plataforma dos cantores!", url: "https://livecantix.com.br" };
   try {
     if (navigator.share) { await navigator.share(data); $("shareStatus").textContent = "Compartilhado"; }
     else { await navigator.clipboard.writeText(data.text + " " + data.url); $("shareStatus").textContent = "Link copiado"; }
