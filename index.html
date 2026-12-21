@@ -195,6 +195,11 @@ const pendingIceByPeer = new Map();
 let joinedOnce = false;
 let connectedToHost = false;
 let lastViewerReadyAt = 0;
+let stageSince = 0; // quando entrei no palco (desempate se dois se acharem cantores)
+let remoteStream = null; // imagem/voz do cantor recebidas nesta janela
+let hostGen = ""; // geração da oferta atual do cantor (ignora sinalização velha)
+let soundUnlocked = false; // navegador só deixa som depois de um toque
+const lastOfferAtByViewer = new Map();
 const $ = id => document.getElementById(id);
 const rtcConfig = {
   iceCandidatePoolSize: 10,
@@ -222,7 +227,7 @@ function esc(s) {
 }
 function publish(obj) {
   if (client && client.connected) {
-    client.publish(topic, JSON.stringify(Object.assign({ from: myId, name: myName, handle: myHandle, role: isSinger ? "singer" : "viewer" }, obj)));
+    client.publish(topic, JSON.stringify(Object.assign({ from: myId, name: myName, handle: myHandle, role: isSinger ? "singer" : "viewer", stageSince }, obj)));
   }
 }
 function setStage(text) { $("stageStatus").textContent = text; }
@@ -615,12 +620,25 @@ function checkQueuePromotion() {
 function announcePresence() {
   publish({ type: "presence", live: !!localStream, camera: wantCamera, mic: wantMic, following: Object.keys(following), subscriberId: mySubscriberId, pix: isSinger ? myPix : "" });
 }
+function remoteIsPlaying() {
+  const video = $("stageVideo");
+  return !!(connectedToHost && remoteStream && remoteStream.getTracks().some(t => t.readyState === "live")
+    && video.srcObject === remoteStream && video.readyState >= 2 && !video.paused);
+}
 function requestViewerConnection(force = false) {
-  if (isSinger || connectedToHost) return;
+  if (isSinger) return;
+  if (!force && remoteIsPlaying()) return; // já está vendo o cantor: não mexe
   const now = Date.now();
-  if (!force && now - lastViewerReadyAt < 5000) return;
+  if (!force && now - lastViewerReadyAt < 4000) return;
   lastViewerReadyAt = now;
   publish({ type: "viewer-ready" });
+}
+function unlockSound() {
+  soundUnlocked = true;
+  const video = $("stageVideo");
+  video.muted = false;
+  video.play().catch(() => {});
+  $("watchButton").hidden = true;
 }
 
 function showExternalVideo(url) {
@@ -657,66 +675,114 @@ async function flushIce(pc) {
   }
 }
 
-async function offerToViewer(viewerId) {
+async function offerToViewer(viewerId, force = false) {
   if (!isSinger || !localStream || viewerId === myId) return;
-  const old = peers.get(viewerId);
-  if (old) old.close();
+  const existing = peers.get(viewerId);
+  if (!force && existing) {
+    const age = Date.now() - (existing._createdAt || 0);
+    if (existing.connectionState === "connected") return;
+    if (existing.connectionState === "connecting" && age < 10000) return;
+    if (age < 4000) return;
+  }
+  if (existing) existing.close();
   const pc = new RTCPeerConnection(rtcConfig);
   pc._createdAt = Date.now();
+  pc._gen = "g" + Math.random().toString(16).slice(2) + Date.now().toString(16);
   peers.set(viewerId, pc);
-  localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+  lastOfferAtByViewer.set(viewerId, Date.now());
+  localStream.getTracks().forEach(track => {
+    const sender = pc.addTrack(track, localStream);
+    try {
+      const params = sender.getParameters();
+      params.encodings = params.encodings && params.encodings.length ? params.encodings : [{}];
+      params.encodings[0].maxBitrate = track.kind === "video" ? 800000 : 64000;
+      sender.setParameters(params).catch(() => {});
+    } catch (e) {}
+  });
   pc.onicecandidate = event => {
-    if (event.candidate) publish({ type: "ice", to: viewerId, candidate: event.candidate });
+    if (event.candidate) publish({ type: "ice", to: viewerId, gen: pc._gen, candidate: event.candidate });
   };
   pc.onconnectionstatechange = () => {
+    if (peers.get(viewerId) !== pc) return;
     if (pc.connectionState === "connected") {
       setStage("Você está ao vivo no LiveCantix. Pessoas nesta sala já podem te ver e ouvir.");
     }
-    if (["failed", "closed", "disconnected"].includes(pc.connectionState)) {
+    if (["failed", "closed"].includes(pc.connectionState)) {
       peers.delete(viewerId);
+      setTimeout(() => offerToViewer(viewerId).catch(() => {}), 1500); // tenta de novo sozinho
     }
+    // "disconnected" pode voltar sozinho; o vigia periódico reoferece se não voltar.
   };
   const offer = await pc.createOffer();
   await pc.setLocalDescription(offer);
-  publish({ type: "offer", to: viewerId, sdp: pc.localDescription });
+  publish({ type: "offer", to: viewerId, gen: pc._gen, sdp: pc.localDescription });
+}
+// O cantor oferece o vídeo para TODOS os online conhecidos, sem esperar pedido:
+// quem estiver na sala vê o cantor na janela automaticamente.
+function ensureOffersToViewers(force = false) {
+  if (!isSinger || !localStream) return;
+  const targets = new Set([...waitingViewers, ...participants.keys()]);
+  targets.delete(myId);
+  for (const viewerId of Array.from(targets)) offerToViewer(viewerId, force).catch(() => {});
 }
 
 async function handleOffer(m) {
-  if (isSinger || m.to !== myId) return;
+  if (m.to !== myId) return;
+  if (isSinger) {
+    // Dois no palco ao mesmo tempo travava o vídeo dos dois. Quem entrou
+    // depois (ou está sem câmera/mic) volta para o público e assiste.
+    const otherEarlier = m.stageSince && stageSince && m.stageSince < stageSince;
+    const tieBreak = (!m.stageSince || !stageSince || m.stageSince === stageSince) && m.from < myId;
+    if (localStream && !otherEarlier && !tieBreak) return; // eu sou o cantor da vez
+    yieldStage("Outro cantor já estava no palco. Você voltou para o público para assistir.");
+  }
+  if (m.gen && m.gen === hostGen && viewerPc) return; // oferta repetida da mesma conexão
   hostId = m.from;
+  hostGen = m.gen || "";
   if (viewerPc) viewerPc.close();
+  connectedToHost = false;
+  remoteStream = new MediaStream();
   const pc = new RTCPeerConnection(rtcConfig);
   viewerPc = pc;
   pc.ontrack = event => {
+    if (viewerPc !== pc) return;
+    if (!remoteStream.getTracks().some(t => t.id === event.track.id)) remoteStream.addTrack(event.track);
     const video = $("stageVideo");
-    video.srcObject = event.streams[0];
-    video.muted = false;
-    video.play().catch(() => {
-      setStage("O cantor está ao vivo. Toque no vídeo ou no botão de play para assistir com som.");
-    });
+    video.srcObject = remoteStream;
+    // Começa sem som para o navegador deixar a imagem aparecer sozinha;
+    // o som entra no primeiro toque (botão ou no próprio vídeo).
+    video.muted = !soundUnlocked;
+    video.play().catch(() => {});
+    if (!soundUnlocked) {
+      $("watchButton").textContent = "🔊 Toque para ouvir o cantor";
+      $("watchButton").hidden = false;
+    }
     setStage("Você está assistindo ao cantor ao vivo no LiveCantix.");
+    event.track.onended = () => { if (viewerPc === pc) setTimeout(() => requestViewerConnection(true), 800); };
   };
   pc.onicecandidate = event => {
-    if (event.candidate) publish({ type: "ice", to: hostId, candidate: event.candidate });
+    if (event.candidate) publish({ type: "ice", to: hostId, gen: hostGen, candidate: event.candidate });
   };
   pc.onconnectionstatechange = () => {
+    if (viewerPc !== pc) return;
     if (pc.connectionState === "connected") connectedToHost = true;
-    if (["failed", "closed", "disconnected"].includes(pc.connectionState)) {
+    if (["failed", "closed"].includes(pc.connectionState)) {
       connectedToHost = false;
-      if (pc.connectionState === "failed") {
-        setStage("Tentando conectar o vídeo de novo...");
-        $("watchButton").hidden = false;
-        setTimeout(() => requestViewerConnection(true), 1200);
-      }
+      setStage("Tentando conectar o vídeo de novo...");
+      setTimeout(() => requestViewerConnection(true), 1200);
+    }
+    if (pc.connectionState === "disconnected") {
+      setTimeout(() => { if (viewerPc === pc && pc.connectionState === "disconnected") requestViewerConnection(true); }, 6000);
     }
   };
   await pc.setRemoteDescription(m.sdp);
-  pc._pendingIce = (pc._pendingIce || []).concat(pendingIceByPeer.get(hostId) || []);
+  const queued = (pendingIceByPeer.get(hostId) || []).filter(item => !item.gen || item.gen === hostGen);
   pendingIceByPeer.delete(hostId);
+  pc._pendingIce = (pc._pendingIce || []).concat(queued.map(item => item.candidate || item));
   await flushIce(pc);
   const answer = await pc.createAnswer();
   await pc.setLocalDescription(answer);
-  publish({ type: "answer", to: hostId, sdp: pc.localDescription });
+  publish({ type: "answer", to: hostId, gen: hostGen, sdp: pc.localDescription });
 }
 
 function updateMediaButtons() {
@@ -726,7 +792,8 @@ function updateMediaButtons() {
 function updateRoleUI() {
   $("mediaControls").hidden = !isSinger;
   $("leaveStage").hidden = !isSinger;
-  $("watchButton").hidden = isSinger;
+  $("watchButton").hidden = isSinger || soundUnlocked;
+  if (!isSinger && !soundUnlocked) $("watchButton").textContent = remoteStream ? "🔊 Toque para ouvir o cantor" : "▶ Assistir ao cantor";
   $("requestStage").hidden = isSinger;
   renderQueue();
   updateMediaButtons();
@@ -741,7 +808,7 @@ async function refreshMedia() {
   setStage("Pedindo permissão do celular...");
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: wantCamera ? { facingMode: "user", width: { ideal: 720 }, height: { ideal: 1280 } } : false,
+      video: wantCamera ? { facingMode: "user", width: { ideal: 540 }, height: { ideal: 960 }, frameRate: { ideal: 24, max: 30 } } : false,
       audio: wantMic ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true } : false
     });
     if (localStream) localStream.getTracks().forEach(track => track.stop());
@@ -757,10 +824,7 @@ async function refreshMedia() {
     publish({ type: "host-ready", camera: wantCamera, mic: wantMic });
     announcePresence();
     renderPeople();
-    const viewers = new Set([...waitingViewers, ...peers.keys()]);
-    for (const viewerId of Array.from(viewers)) {
-      offerToViewer(viewerId).catch(() => {});
-    }
+    ensureOffersToViewers(true); // câmera/mic mudaram: reenvia para todos os online
   } catch (e) {
     wantCamera = !!(localStream && localStream.getVideoTracks().length);
     wantMic = !!(localStream && localStream.getAudioTracks().length);
@@ -782,6 +846,10 @@ function becomeSinger() {
   singingQueue.delete(myId);
   publish({ type: "queue-leave" });
   isSinger = true;
+  stageSince = Date.now();
+  connectedToHost = false;
+  remoteStream = null;
+  hostGen = "";
   if (viewerPc) viewerPc.close();
   viewerPc = null;
   $("stageVideo").srcObject = null;
@@ -800,11 +868,24 @@ function becomeViewer(message) {
   wantMic = false;
   stopMedia(true);
   isSinger = false;
+  stageSince = 0;
   updateRoleUI();
   setStage(message || "Você saiu do palco e voltou para o público.");
   announcePresence();
   renderPeople();
   publish({ type: "viewer-ready" });
+}
+function yieldStage(message) {
+  wantCamera = false;
+  wantMic = false;
+  stopMedia(true);
+  isSinger = false;
+  stageSince = 0;
+  updateRoleUI();
+  setStage(message);
+  announcePresence();
+  renderPeople();
+  requestViewerConnection(true);
 }
 function renderStageRequests() {
   const box = $("stageRequests");
@@ -854,6 +935,7 @@ $("leaveRoom").onclick = () => {
   publish({ type: "leave" });
   stopMedia(true);
   isSinger = false;
+  stageSince = 0;
   participants.clear();
   if (client) client.end(true);
   client = null;
@@ -893,7 +975,7 @@ $("join").onclick = () => {
     if (!joinedOnce) {
       publish({ type: "join" });
       joinedOnce = true;
-      setInterval(() => { announcePresence(); renderPeople(); renderSubscribeHost(); requestViewerConnection(); checkQueuePromotion(); }, 3000);
+      setInterval(() => { announcePresence(); renderPeople(); renderSubscribeHost(); requestViewerConnection(); ensureOffersToViewers(); checkQueuePromotion(); }, 3000);
     }
     if (isSinger && localStream) publish({ type: "host-ready" });
     if (!isSinger) publish({ type: "viewer-ready" });
@@ -905,14 +987,22 @@ $("join").onclick = () => {
       if (m.type === "presence" || m.type === "join") {
         const handle = cleanHandle(m.handle, m.name);
         const wasHere = participants.has(m.from);
-        participants.set(m.from, { name: m.name || handle, handle, role: m.role || "viewer", live: !!m.live, camera: !!m.camera, mic: !!m.mic, following: Array.isArray(m.following) ? m.following : [], subscriberId: m.subscriberId || "", pix: (m.role === "singer" ? (m.pix || "") : ""), seenAt: Date.now() });
+        participants.set(m.from, { name: m.name || handle, handle, role: m.role || "viewer", live: !!m.live, camera: !!m.camera, mic: !!m.mic, following: Array.isArray(m.following) ? m.following : [], subscriberId: m.subscriberId || "", pix: (m.role === "singer" ? (m.pix || "") : ""), stageSince: m.stageSince || 0, seenAt: Date.now() });
         if (following[handle]) {
           following[handle] = { name: m.name || handle, role: m.role || "viewer" };
           saveFollowing();
           if (!wasHere) add("⭐ <b>" + esc(m.name || handle) + "</b> (@" + esc(handle) + "), que você segue, está nesta sala.");
         }
         renderPeople();
+        if (isSinger && m.role === "singer" && m.from !== myId) {
+          const otherEarlier = m.stageSince && stageSince && m.stageSince < stageSince;
+          const tieBreak = (!m.stageSince || !stageSince || m.stageSince === stageSince) && m.from < myId;
+          if (!localStream || otherEarlier || tieBreak) {
+            yieldStage("Outro cantor já estava no palco. Você voltou para o público para assistir.");
+          }
+        }
         if (!isSinger && m.role === "singer" && m.live) requestViewerConnection();
+        if (isSinger && localStream && m.role !== "singer") offerToViewer(m.from).catch(() => {});
       }
       if (m.type === "presence-request") announcePresence();
       if (m.type === "subscribers-request" && Object.keys(knownSubscribers).length) publish({ type: "subscribers-state", subscribers: knownSubscribers });
@@ -1031,36 +1121,37 @@ $("join").onclick = () => {
       }
       if (m.type === "viewer-ready" && isSinger) {
         waitingViewers.add(m.from);
-        const existing = peers.get(m.from);
-        const existingStuck = existing && existing.connectionState === "connecting" && Date.now() - (existing._createdAt || 0) > 10000;
-        if (localStream && !(existing && ["connected", "connecting"].includes(existing.connectionState) && !existingStuck)) {
-          offerToViewer(m.from).catch(() => {});
-        }
+        offerToViewer(m.from).catch(() => {});
       }
       if (m.type === "host-ready" && !isSinger) {
-        setStage("O cantor entrou no palco. Toque em Assistir ao cantor.");
-        $("watchButton").hidden = false;
-        requestViewerConnection(true);
+        setStage("O cantor entrou no palco. O vídeo vai aparecer aqui na janela.");
+        requestViewerConnection(true); // automático, sem precisar tocar
       }
       if (m.type === "host-stopped" && !isSinger) {
+        connectedToHost = false;
+        remoteStream = null;
+        hostGen = "";
+        if (viewerPc) viewerPc.close();
+        viewerPc = null;
         $("stageVideo").srcObject = null;
         setStage("O cantor saiu do palco ou desligou câmera e microfone.");
       }
       if (m.type === "offer") await handleOffer(m);
       if (m.type === "answer" && isSinger && m.to === myId) {
         const pc = peers.get(m.from);
-        if (pc) {
+        if (pc && (!m.gen || m.gen === pc._gen) && !pc.remoteDescription) {
           await pc.setRemoteDescription(m.sdp);
           await flushIce(pc);
         }
       }
       if (m.type === "ice" && m.to === myId) {
         const pc = isSinger ? peers.get(m.from) : viewerPc;
-        if (pc) rememberIce(pc, m.candidate);
-        else {
+        const genOk = !m.gen || (isSinger ? (pc && m.gen === pc._gen) : m.gen === hostGen);
+        if (pc && genOk) rememberIce(pc, m.candidate);
+        else if (!pc) {
           const list = pendingIceByPeer.get(m.from) || [];
-          list.push(m.candidate);
-          pendingIceByPeer.set(m.from, list);
+          list.push({ gen: m.gen || "", candidate: m.candidate });
+          pendingIceByPeer.set(m.from, list.slice(-60));
         }
       }
     } catch (e) {}
@@ -1098,9 +1189,13 @@ $("callNext").onclick = () => {
   becomeViewer(next ? "Você chamou " + next[1].name + " para o palco e voltou para a sala." : "Você saiu do palco.");
 };
 $("watchButton").onclick = () => {
-  setStage("Procurando o cantor nesta sala...");
-  requestViewerConnection(true);
+  unlockSound();
+  if (!remoteIsPlaying()) {
+    setStage("Procurando o cantor nesta sala...");
+    requestViewerConnection(true);
+  }
 };
+$("stageVideo").addEventListener("click", () => { if (!isSinger && !soundUnlocked) unlockSound(); });
 $("send").onclick = () => {
   const v = $("text").value.trim();
   if (!v) return;
